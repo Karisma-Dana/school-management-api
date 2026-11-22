@@ -7,10 +7,11 @@ from app.database import Base
 class Room_type(Base):
     __tablename__ = "room_type"
 
-    room_type_id = Column(Integer,primary_key=True)
+    room_type_id = Column(Integer,primary_key=True, autoincrement=False)
     room_type = Column(String(45), unique=True, nullable=False)
-    
-    classRoom = relationship("ClassRoom", back_populates="classroom")
+
+    #new (for master)
+    classrooms = relationship("ClassRoom", back_populates="room_type")
 
 #classroom 
 class ClassRoom(Base):
@@ -26,8 +27,12 @@ class ClassRoom(Base):
     capacity = Column(Integer, nullable=False)
     building = Column(String(50), nullable=True)
     floor = Column(SmallInteger, nullable=True)
-    
-    room_type = relationship("Room_type", back_populates="classroom")
+
+    #new (for foreignKey)
+    room_type = relationship("Room_type", back_populates="classrooms")
+
+    #new (for master)
+    school_classes = relationship("School_class", back_populates="classroom")
 
     __table_args__ = (
         CheckConstraint("capacity > 0", name="chk_classroom_capacity")
@@ -47,3 +52,6 @@ class TimeSlot(Base):
         UniqueConstraint("start_time", "end_time", name="uq_time_slot_interval"),
         CheckConstraint("end_time > start_time", name="chk_timeslot_startend")
     )
+
+    #new (for master)
+    timetables = relationship("Class_TimeTable", back_populates="time_slot")
