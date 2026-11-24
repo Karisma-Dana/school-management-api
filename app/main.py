@@ -1,7 +1,8 @@
 from fastapi import FastAPI, Depends, HTTPException
-from database import get_db
+from app.database import get_db
 from sqlalchemy.orm import Session
 from sqlalchemy import text
+from app.routes import auth
 
 
 
@@ -9,6 +10,9 @@ app = FastAPI(
     title="school app",
     version="1.0.0"
 )
+
+app.include_router(auth.router)
+
 
 @app.get("/")
 def root_check():
