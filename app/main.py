@@ -1,14 +1,45 @@
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from app.database import get_db
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.routes import auth, student
+from contextlib import asynccontextmanager
 
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
 
+from app.services import auto_mark_alpa, SCHOOL_TZ
+
+scheduler = BackgroundScheduler(timezone=SCHOOL_TZ)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    scheduler.add_job(
+        auto_mark_alpa,
+        trigger=CronTrigger(day_of_week="mon-fri", hour=8, minute=31, timezone=SCHOOL_TZ),
+        id="auto_mark_alpa",
+        replace_existing=True,
+    )
+    scheduler.start()
+    yield
+    scheduler.shutdown()
 
 app = FastAPI(
     title="school app",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(auth.router)

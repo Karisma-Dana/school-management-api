@@ -1,9 +1,10 @@
 from typing import Optional
 from pydantic import BaseModel, Field
-from datetime import time
-
+from datetime import time, date
+import enum
 from app.schemas.teacher import TeacherInfo
 from app.schemas.student import StudentInClassOut
+from app.models import Status
 
 
 #for studnet 
@@ -68,6 +69,7 @@ class ClassDetailOut(BaseModel):
 class StudentStandartResponse(BaseModel):
     name: str
     class_name: str | None = None
+    photo_profile: str |None = None
     semester: int
     attendance_presentation: int
     schdules_clasas: list[ClassScadule] = []
@@ -75,3 +77,16 @@ class StudentStandartResponse(BaseModel):
 
 
 
+class StudentAttendanceChoice(str, enum.Enum):
+    hadir = "Hadir"
+    izin = "Izin"
+    sakit = "Sakit"
+
+class CheckInRequest(BaseModel):
+    status: StudentAttendanceChoice = Field(..., example="Hadir")
+
+class CheckInResponse(BaseModel):
+    message: str
+    nis: str
+    attendance_date: date
+    status: Status

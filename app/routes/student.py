@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from app.schemas import StudentStandartResponse, ReportFull, ReportSummary, ClassDetailOut
+from app.schemas import StudentStandartResponse, ReportFull, ReportSummary, ClassDetailOut,CheckInRequest, CheckInResponse
 
 from app.database import get_db
 from app.models.user import User
@@ -10,7 +10,7 @@ from app.core import (get_grade_and_semester, get_current_user, get_current_clas
 get_attendance_percentage, require_student, get_report_summary, get_student_schdules, 
 get_student_report, get_class_detail )
 
-
+from app.services import *
 
 router = APIRouter(prefix="/student", tags=["studnet_session"] )
 
@@ -60,6 +60,29 @@ def student_class(
 
     return get_class_detail(db, current_class.class_id)
 
+@router.post(
+    "/check-in",
+    response_model=CheckInResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def student_check_in(
+    payload: CheckInRequest,
+    current_user: User = Depends(require_student),
+    db:Session = Depends(get_db),
+):
+    record = check_in_student(db, current_user.nis, chosen_status=payload.status)
+
+    if record.status == Status.Alpa:
+        message = "attendance time is allready over at 8.30"
+    else:
+        message = f"Success, today you sign as {record.status.value}"
+
+    return CheckInResponse(
+        message=message,
+        nis=current_user.nis,
+        attendance_date=record.attendance_date,
+        status=record.status,
+    )
     
 
 

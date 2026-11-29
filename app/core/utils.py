@@ -74,6 +74,7 @@ def get_attendance_percentage(db: Session, student_nis: str) -> int:
     return round((total_hadir / total_hadir) * 100)
 
 
+
 def get_date_range(academic_year: str, semester:int) -> tuple[date, date]:
 
     start_year, end_year = map(int, academic_year.split("/"))
