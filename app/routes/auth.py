@@ -4,11 +4,12 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.core.security import verify_password, create__access_token
-from app.schemas.auth import TokenResponse
+from app.models.people import Student
+from app.core.security import verify_password, create__access_token, hash_password
+from app.schemas.auth import TokenResponse, RegisterResponse, StudentResgisterRequest
 
 from app.core.dependencies import get_current_user, require_student  
-from app.models.user import User
+
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -47,6 +48,60 @@ def login(
          nis=user.nis,
          nip=user.nip
     )
+
+
+@router.post(
+          "/register/student",
+          response_model=RegisterResponse,
+          status_code=status.HTTP_201_CREATED)
+def register_student(
+          payload: StudentResgisterRequest,
+          db:Session = Depends(get_db)
+):
+
+     #check apakah terdaftar jadi siswa:
+     student_exists = db.query(Student).filter(Student.nis == payload.nis).first()
+     if not student_exists:
+          raise HTTPException(
+               status_code=status.HTTP_404_NOT_FOUND,
+               detail="NIS not found"
+          )
+
+     account_exists = db.query(User).filter(User.username == payload.nis).first()
+     if account_exists:
+          raise HTTPException(
+               status_code=status.HTTP_409_CONFLICT,
+               detail="account allready exists"
+          )
+
+     new_user = User(
+          username=payload.nis,
+          password_hash=hash_password(payload.password),
+          role="student", 
+          nis=payload.nis,
+     )
+     db.add(new_user)
+     db.commit()
+     db.refresh(new_user)
+
+     return RegisterResponse(
+          message="Resgistration Accepted", 
+          user_id=new_user.user_id,
+          username=new_user.username,
+          role=new_user.role,
+          nis=new_user.nis
+     )
+
+     
+
+     
+     
+     
+
+
+
+
+
 @router.get("/me")
 def test_current_user(current_user: User = Depends(get_current_user)):
     return {

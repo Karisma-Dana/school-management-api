@@ -6,7 +6,6 @@ import enum
 
 
 
-
 #subject type 
 class Subject_type(Base):
     __tablename__ = "subject_type"
@@ -78,10 +77,10 @@ class Subject_requirement(Base):
     )
     subject_id = Column(
         Integer,
-        ForeignKey("subject.subject.id", ondelete="RESTRICT", onupdate="CASCADE"),
+        ForeignKey("subject.subject_id", ondelete="RESTRICT", onupdate="CASCADE"),
         nullable=False
     )
-    curiculum_id = Column(
+    curriculum_id = Column(
         Integer,
         ForeignKey("curriculum.curriculum_id", ondelete="RESTRICT", onupdate="CASCADE"),
         nullable=False
@@ -102,7 +101,7 @@ class Subject_requirement(Base):
     __table_args__ = (
         CheckConstraint("kkm between 0 and 100", name="chk_kkm"),
         CheckConstraint("time_per_week > 0", name="chk_time_per_week"), 
-        UniqueConstraint("major_id", "grade_level_id", "subject_id", "curriculum_id", name="uq_subject_requirement")
+        UniqueConstraint("major_id", "grade_level_id", "subject_id", "curriculum_id", name="uq_subject_requirement"),
     )
 
 #subject speliziation
@@ -124,5 +123,5 @@ class Subject_specialization(Base):
     subject = relationship("Subject", back_populates="subject_specializations")
 
     __table_args__ = (
-        PrimaryKeyConstraint("nip", "subject_id")
+        PrimaryKeyConstraint("nip", "subject_id"),
     )

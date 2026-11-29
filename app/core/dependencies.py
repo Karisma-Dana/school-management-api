@@ -9,6 +9,8 @@ from app.models.user import User
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login",)
 
 
+
+#for getting basic information from payload (didapatkan dari header)
 def get_current_user(
         token: str = Depends(oauth2_scheme),
         db: Session = Depends(get_db)
@@ -20,8 +22,7 @@ def get_current_user(
     )
 
     payload = decode_access_token(token)
-    if payload is None:
-        raise credentials_exception
+    
     user_id: str | None = payload.get("sub")
     if user_id is None:
         raise credentials_exception

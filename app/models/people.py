@@ -4,7 +4,6 @@ from sqlalchemy.dialects.mysql import YEAR
 from app.database import Base
 import enum
 
-
 class Sex(str, enum.Enum):
     M = "M"
     F = "F"
@@ -15,6 +14,7 @@ class Faith(str, enum.Enum):
     Hindu = "Hindu"
     Buddha = "Buddha"
     Konghucu = "Konghucu"
+    Katolik = "Katolik"
 
 #student 
 class Student(Base):

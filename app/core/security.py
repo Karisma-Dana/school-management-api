@@ -1,8 +1,10 @@
 import os 
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
-from jose import jwt, JWTError
+from jose import jwt, JWTError, ExpiredSignatureError
 from passlib.context import CryptContext
+from fastapi import HTTPException, status
+
 
 
 load_dotenv()
@@ -33,7 +35,17 @@ def decode_access_token(token: str) -> dict | None:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         return payload
+    except ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sesi telah berakhir (token expired), silakan login kembali",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     except JWTError:
-        return None
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token tidak valid",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 

@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, SmallInteger, CheckConstraint, Time, UniqueConstraint
+from sqlalchemy import Column, Integer, String, ForeignKey, SmallInteger, CheckConstraint, Time, UniqueConstraint, Boolean
 from sqlalchemy.orm import relationship
 from app.database import Base
+
 
 
 #room type
@@ -35,7 +36,7 @@ class ClassRoom(Base):
     school_classes = relationship("School_class", back_populates="classroom")
 
     __table_args__ = (
-        CheckConstraint("capacity > 0", name="chk_classroom_capacity")
+        CheckConstraint("capacity > 0", name="chk_classroom_capacity"),
     )
     
 
@@ -46,11 +47,11 @@ class TimeSlot(Base):
     time_slot_id = Column(String(5), primary_key=True, nullable=False)
     start_time = Column(Time, nullable=False)
     end_time = Column(Time, nullable=False)
-    is_break = Column(SmallInteger(1), nullable=False, default=0)
+    is_break = Column(Boolean, nullable=False, default=0)
 
     __table_args__ = (
         UniqueConstraint("start_time", "end_time", name="uq_time_slot_interval"),
-        CheckConstraint("end_time > start_time", name="chk_timeslot_startend")
+        CheckConstraint("end_time > start_time", name="chk_timeslot_startend"),
     )
 
     #new (for master)

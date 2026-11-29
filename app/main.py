@@ -2,7 +2,7 @@ from fastapi import FastAPI, Depends, HTTPException
 from app.database import get_db
 from sqlalchemy.orm import Session
 from sqlalchemy import text
-from app.routes import auth
+from app.routes import auth, student
 
 
 
@@ -12,6 +12,8 @@ app = FastAPI(
 )
 
 app.include_router(auth.router)
+app.include_router(student.router)
+
 
 
 @app.get("/")

@@ -22,7 +22,7 @@ class School_class(Base):
         ForeignKey("major.major_id", ondelete="RESTRICT", onupdate="CASCADE"),
         nullable=False
     )
-    homeRoom_teacher = Column(
+    homeroom_teacher = Column(
         String(25),
         ForeignKey("teacher.nip", ondelete="SET NULL", onupdate="CASCADE"),
         nullable=True
@@ -53,8 +53,8 @@ class School_class(Base):
 
     __table_args__ = (
         UniqueConstraint("class_name", "academic_year_id", name="uq_class_name_year"),
-        UniqueConstraint("homeroom_teacher", "academic_year", name="uq_homeroom_teacher_year"),
-        UniqueConstraint("default_room_id", "academic_year", name="uq_default_room_year")
+        UniqueConstraint("homeroom_teacher", "academic_year_id", name="uq_homeroom_teacher_year"),
+        UniqueConstraint("default_room_id", "academic_year_id", name="uq_default_room_year"),
     )
 
 
@@ -73,7 +73,8 @@ class Class_enrol(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("nis", "class_id",)
+        
+        PrimaryKeyConstraint("nis", "class_id",),
     )
 
     #new (for foreignKey)
@@ -102,13 +103,13 @@ class Teacher_assignment(Base):
 
     #new (for foreignKey)
     teacher = relationship("Teacher", back_populates="teacher_assignments")#
-    subject = relationship("Subject", back_populates="teacher_assignment")
+    subject = relationship("Subject", back_populates="teacher_assignments")
     school_class = relationship("School_class", back_populates="teacher_assignment")
 
     #new (for master)
     timetables = relationship("Class_TimeTable", back_populates="assignment")
     __table_args__ = (
-        PrimaryKeyConstraint("nip", "subject_id", "class_id")
+        PrimaryKeyConstraint("nip", "subject_id", "class_id"),
     )
 
 
@@ -127,13 +128,17 @@ class Class_TimeTable(Base):
 
     nip = Column(String(25), nullable=False)
     subject_id = Column(Integer, nullable=False)
-    class_id = Column(Integer, nullable=False)
+    class_id = Column(
+            Integer,
+            ForeignKey("class.class_id", ondelete="RESTRICT", onupdate="CASCADE"),
+            nullable=False
+    )
     room_id = Column(
         Integer,
         ForeignKey("classroom.room_id", ondelete="SET NULL", onupdate="CASCADE"),
         nullable=True
     )
-    day = Column(enum(day), nullable=False)
+    day = Column(Enum(day), nullable=False)
     time_slot_id = Column(
         String(5),
         ForeignKey("time_slot.time_slot_id",ondelete="SET NULL", onupdate="CASCADE" ),
@@ -155,11 +160,11 @@ class Class_TimeTable(Base):
             ondelete="RESTRICT",
             onupdate="CASCADE",
             name="fk_timetable_assignment",
-        )
+        ),
     )
 
     assignment = relationship("Teacher_assignment", back_populates="timetables")
-    classroom = relationship("Classroom", back_populates="timetables")
+    classroom = relationship("School_class", back_populates="timetables")
     time_slot = relationship("TimeSlot", back_populates="timetables")
 
 
@@ -179,10 +184,10 @@ class Attendance(Base):
         nullable=False
     )
     attendance_date = Column(Date, nullable=False)
-    status = Column(Enum(Status), nullable=False, default=Status.hadir)
+    status = Column(Enum(Status), nullable=False, default=Status.Hadir)
 
     __table_args__ = (
-        PrimaryKeyConstraint("nis", "attendance_date")
+        PrimaryKeyConstraint("nis", "attendance_date"),
     )
 
     #new (for foreignKey)
@@ -218,8 +223,8 @@ class Score(Base):
 
     #new (for foreignKey)
     student = relationship("Student", back_populates="scores")
-    subject_requirement = relationship("SubjectRequirement", back_populates="scores")
-    academic_year = relationship("AcademicYear", back_populates="scores")
+    subject_requirement = relationship("Subject_requirement", back_populates="scores")
+    academic_year = relationship("Academic_year", back_populates="scores")
 
 
     __table_args__ = (

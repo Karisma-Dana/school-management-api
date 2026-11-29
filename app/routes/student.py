@@ -1,0 +1,87 @@
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.orm import Session
+from app.schemas import StudentStandartResponse, ReportFull, ReportSummary, ClassDetailOut
+
+from app.database import get_db
+from app.models.user import User
+from app.models.people import Student
+from app.core import (get_grade_and_semester, get_current_user, get_current_class, 
+get_attendance_percentage, require_student, get_report_summary, get_student_schdules, 
+get_student_report, get_class_detail )
+
+
+
+router = APIRouter(prefix="/student", tags=["studnet_session"] )
+
+
+@router.get("/me/dashboard", response_model=StudentStandartResponse)
+def student_dashboard(
+    current_student: User = Depends(require_student),
+    db: Session = Depends(get_db)
+):
+    student = db.query(Student).filter(Student.nis == current_student.nis).one()
+    academic_info = get_grade_and_semester(student.entry_year)
+    student_class = get_current_class(db, student.nis, academic_info["grade"])
+    attendance_percentage = get_attendance_percentage(db, student.nis)
+    schedules=get_student_schdules(db, student_class.class_id)
+
+    report_summary = get_report_summary(db, student.nis)
+
+    return StudentStandartResponse(
+        name=student.student_name,
+        class_name=student_class.class_name if student_class else None,
+        semester=academic_info["semester"],
+        attendance_presentation=attendance_percentage if student_class else None,
+        schdules_clasas=schedules if student_class else None,
+        report_summary=report_summary
+    )
+
+
+@router.get("/me/report", response_model=ReportFull)
+def student_report(
+    academic_year: str = Query(..., example="2025/2026"),
+    semester: int = Query(..., ge=1, le=2, example=1),
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+):
+    student_nis = current_user.nis
+    return get_student_report(db, student_nis, academic_year, semester)
+
+
+@router.get("/me/class", response_model=ClassDetailOut)
+def student_class(
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db)
+):
+    student = db.query(Student).filter(Student.nis == current_user.nis).one()
+    academic_info = get_grade_and_semester(student.entry_year)
+    current_class = get_current_class(db, student.nis, academic_info["grade"])
+
+    return get_class_detail(db, current_class.class_id)
+
+    
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+    
+        
+
+
+
+
+
+
+    

@@ -1,0 +1,77 @@
+from typing import Optional
+from pydantic import BaseModel, Field
+from datetime import time
+
+from app.schemas.teacher import TeacherInfo
+from app.schemas.student import StudentInClassOut
+
+
+#for studnet 
+class ClassScadule(BaseModel):
+    day: str
+    subject: str
+    room_name: str
+    start_time: time
+    end_time: time
+    teacher: TeacherInfo
+
+
+class ReportSummary(BaseModel):
+    academic_year: str
+    semester: int
+    average_score: float | None = None
+    is_complete: bool
+    message: str | None = None
+
+class AttendanceSummary(BaseModel):
+    academic_year: str
+    semester: int
+    hadir: int
+    izin: int
+    sakit: int
+    alpa: int
+    total_meetings: int
+    attendance_percentage: float
+    message: str
+
+class ScoreResponse(BaseModel):
+    subject_name: str
+    tugas: float
+    uts: float
+    uas: float
+    teacher_note: str
+
+class ReportFull(BaseModel):
+    nis: str
+    name: str
+    address: str
+    class_name: str
+    grade: str
+    semester: int
+    academic_year: str
+    homeRoom_teacher_nip: str
+    homeRoom_teacher_name: str
+    attendace_summary: AttendanceSummary
+    score: list[ScoreResponse] = []
+
+class ClassDetailOut(BaseModel):
+    class_id: int
+    class_name: str
+    grade_level: str
+    major: str
+    academic_year: str
+    homeroom_teacher: TeacherInfo | None = None
+    default_room: str | None = None
+    total_student: int
+    students: list[StudentInClassOut]
+
+class StudentStandartResponse(BaseModel):
+    name: str
+    class_name: str | None = None
+    semester: int
+    attendance_presentation: int
+    schdules_clasas: list[ClassScadule] = []
+    report_summary: list[ReportSummary] = []
+
+
+

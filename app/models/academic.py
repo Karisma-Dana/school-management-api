@@ -4,6 +4,8 @@ from app.database import Base
 
 
 
+
+
 #major 
 class Major(Base):
     __tablename__ = "major"
