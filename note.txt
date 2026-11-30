@@ -13,3 +13,8 @@ dah lesai dah
 informasi baru yang ak dapat hari ini 
 1. async def (funsi wait)
 2. 
+
+
+
+need to  fix 
+get current class

@@ -4,7 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from sqlalchemy import and_
-from app.schemas import StudentAttendanceChoice
+from app.schemas import *
 
 from app.models import *
 from app.database import SessionLocal
@@ -145,4 +145,76 @@ def get_teacher_general_info(db: Session, academic_year: str, nip: str) ->dict:
         ],
 
     }
+
+
+def get_class_subject_scores(
+        db:Session,
+        nip: str,
+        class_id: int,
+        subject_id: int,
+        semester: int,
+) -> list[StudentScoreItem]:
+
+    #validation check
+    is_assigned = (
+        db.query(Teacher_assignment)
+        .filter(
+            Teacher_assignment.nip == nip,
+            Teacher_assignment.class_id == class_id,
+            Teacher_assignment.subject_id == subject_id
+        )
+        .first()
+    )
+    if not is_assigned:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="you not belongs to this subject or class"
+        )
+
+    rows= (
+        db.query(
+            Student.nis.label("nis"),
+            Student.student_name.label("name"),
+            Student.profile_pic.label("profile_pic"),
+            Score.uts.label("uts"),
+            Score.uas.label("uas"),
+            Score.tugas.label("tugas"),
+            Score.teacher_note.label("teacher_note"),
+        )
+        .select_from(Class_enrol)
+        .join(Student, Class_enrol.nis == Student.nis)
+        .join(School_class, Class_enrol.class_id == School_class.class_id)
+        .join(
+            Subject_requirement,
+            and_(
+                Subject_requirement.subject_id == subject_id,
+                Subject_requirement.grade_level_id == School_class.grade_level_id,
+                Subject_requirement.major_id == School_class.major_id,
+            )
+        )
+        .join(
+            Score,
+            and_(
+                Score.nis == Student.nis,
+                Score.subject_req_id == Subject_requirement.subject_req_id,
+                Score.academic_year_id == School_class.academic_year_id,
+                Score.semester == semester,
+            )
+        )
+    )
+
+    return [
+        StudentScoreItem(
+            nis=row.nis,
+            name=row.name,
+            profile_picture=generate_presigned_url(row.profile_pic) if row.profile_pic else None,
+            uts=row.uts,
+            uas=row.uas,
+            tugas=row.tugas,
+            teacher_note=row.teacher_note,
+        )
+        for row in rows
+    ]
+
+
 

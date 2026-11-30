@@ -20,4 +20,122 @@ def teacher_dashboard(
     return get_teacher_general_info(db, now_academic_year, current_user.nip)
     
 
+@router.get(
+    "/me/classes/{class_id}/subjects/{subject_id}/scores",
+    response_model=list[StudentScoreItem],
+    status_code=status.HTTP_200_OK,
+)
+def read_class_subject_scores(
+    class_id: int,
+    subject_id: int,
+    semester: int,
+    current_user: User = Depends(require_teacher),
+    db: Session = Depends(get_db)
+):
+    return get_class_subject_scores(
+        db=db,
+        nip=current_user.nip,
+        class_id=class_id,
+        subject_id=subject_id,
+        semester=semester,
+    )
+
+
+@router.put(
+    "/me/classes/{class_id}/subjects/{subject_id}/scores",
+    status_code=status.HTTP_200_OK,
+)
+def save_student_scores(
+    class_id: int,
+    subject_id: int,
+    semester: int,
+    payload: list[ScoreUpdateItem],
+    current_user: User = Depends(require_teacher),
+    db: Session = Depends(get_db)
+):
+    is_assigned = (
+        db.query(Teacher_assignment)
+        .filter(
+            Teacher_assignment.nip == current_user.nip,
+            Teacher_assignment.class_id == class_id,
+            Teacher_assignment.subject_id == subject_id,
+        )
+        .first()
+    )
+    if not is_assigned:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="you not belongs to this subject or class"
+        )
+
+
+    req_info = (
+        db.query(
+            Subject_requirement.subject_req_id,
+            School_class.academic_year_id,
+        )
+        .select_from(School_class)
+        .join(
+            Subject_requirement,
+            and_(
+                Subject_requirement.subject_id == subject_id,
+                Subject_requirement.grade_level_id == School_class.grade_level_id,
+                Subject_requirement.major_id == School_class.major_id
+            )
+        )
+        .filter(
+            School_class.class_id == class_id
+        )
+        .first()
+    )
+    if not req_info:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="subject data not found",
+        )
+
+    for item in payload:
+        (
+            db.query(Score)
+            .filter(
+                Score.nis == item.nis,
+                Score.subject_req_id == req_info.subject_req_id,
+                Score.academic_year_id == req_info.academic_year_id,
+                Score.semester == semester,
+            )
+            .update(
+                {
+                    "uts": item.uts,
+                    "uas": item.uas,
+                    "tugas": item.tugas,
+                    "teacher_note": item.teacher_note,
+                }, synchronize_session=False
+            )
+        )
+    db.commit()
+
+
+@router.get("/me/homeroom", response_model=ClassDetailOut)
+def homeroom(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_teacher),
+):
+
+    now_academic_year = get_current_academic_year(datetime.now(SCHOOL_TZ).date())
+    class_id = (
+        db.query(
+            School_class.class_id
+        )
+        .join(Academic_year, School_class.academic_year_id == Academic_year.academic_year_id)
+        .filter(School_class.homeroom_teacher == current_user.nip, 
+                Academic_year.academic_year == now_academic_year).scalar()
+    )
+
+    if class_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="you are not assigned as a homeroom teacher"
+        )
+
+    return get_class_detail(db, class_id)
 

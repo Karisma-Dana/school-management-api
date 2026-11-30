@@ -1,9 +1,7 @@
 from datetime import date
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, case, between
-from app.models import (
-    Class_enrol, School_class, Academic_year, Grade_level, Attendance, Status, Score,
-    Class_TimeTable, TimeSlot, Subject, Teacher, ClassRoom, Subject_requirement, Student)
+from app.models import *
 from app.schemas import ReportSummary
 from fastapi import HTTPException, status
 from app.services import *
@@ -396,19 +394,6 @@ def get_class_detail(db: Session, class_id: int) -> dict:
             for s in students
         ]
     }
-
-
-    
-
-    
-    
-    
-    
-
-
-
-
-
 
 
     

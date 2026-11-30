@@ -5,7 +5,9 @@ from app.schemas import *
 from app.database import get_db
 from app.models.user import User
 from app.models.people import Student
-from app.core import *
+from app.core import (get_grade_and_semester, get_current_user, get_current_class, 
+get_attendance_percentage, require_student, get_report_summary, get_student_schdules, 
+get_student_report, get_class_detail )
 
 from app.services import *
 

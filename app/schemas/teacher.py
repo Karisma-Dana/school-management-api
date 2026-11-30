@@ -15,6 +15,32 @@ class TeacherInfo(BaseModel):
     dob: date |None = None
     pob: str
 
+class ListClassTeacher(BaseModel):
+    id: int
+    name: str
+    academic_year: str
+
+class ListSubjectTeacher(BaseModel):
+    id: int
+    name: str
+    class_join: list[ListClassTeacher] = []
+
+class StudentScoreItem(BaseModel):
+    profile_picture: str | None = None
+    name: str
+    nis: str
+    uts: float | None = None
+    uas: float | None = None
+    tugas: float | None = None
+    teacher_note: str |None = None
+
+class ScoreUpdateItem(BaseModel):
+    nis: str
+    uts: float | None = None
+    uas: float |None = None
+    tugas: float | None = None
+    teacher_note: float | None = None
+    
 
     
     
