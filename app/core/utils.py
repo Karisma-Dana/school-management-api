@@ -8,6 +8,18 @@ from app.schemas import ReportSummary
 from fastapi import HTTPException, status
 from app.services import *
 
+SCHOOL_TZ = ZoneInfo("Asia/Makassar")
+
+def get_current_academic_year(target_date: date | datetime | None = None) -> str:
+    if target_date is None:
+        current = datetime.now(SCHOOL_TZ)
+    else:
+        current = target_date
+
+    if current.month >= 7:
+        return f"{current.year}/{current.year + 1}"
+    return f"{current.year - 1}/{current.year}"
+
 
 def get_grade_and_semester(entry_year: int) -> dict:
     today = date.today()

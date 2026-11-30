@@ -10,7 +10,7 @@ class TokenResponse(BaseModel):
     nip: Optional[str] = None
 
 class StudentResgisterRequest(BaseModel):
-    nis: str = Field(..., min_length=4, max_length=20, description="NIS" )
+    nis_nip: str = Field(..., min_length=4, max_length=20, description="NIS" )
     password: str = Field(..., min_length=6, description="password for app")
 
 class RegisterResponse(BaseModel):
@@ -18,7 +18,8 @@ class RegisterResponse(BaseModel):
     user_id: int
     username: str
     role: str
-    nis: str
+    nis: str | None = None
+    nip: str | None = None
 
     class Config:
         from_attributes = True

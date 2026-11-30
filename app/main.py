@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import get_db
 from sqlalchemy.orm import Session
 from sqlalchemy import text
-from app.routes import auth, student
+from app.routes import auth, student, teacher, general
 from contextlib import asynccontextmanager
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -43,6 +43,8 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(student.router)
+app.include_router(teacher.router)
+app.include_router(general.router)
 
 
 

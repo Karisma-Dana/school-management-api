@@ -7,6 +7,17 @@ from app.schemas.student import StudentInClassOut
 from app.models import Status
 
 
+class ClassDetailOut(BaseModel):
+    class_id: int
+    class_name: str
+    grade_level: str
+    major: str
+    academic_year: str
+    homeroom_teacher: TeacherInfo | None = None
+    default_room: str | None = None
+    total_student: int
+    students: list[StudentInClassOut]
+
 #for studnet 
 class ClassScadule(BaseModel):
     day: str
@@ -16,7 +27,31 @@ class ClassScadule(BaseModel):
     end_time: time
     teacher: TeacherInfo
 
+class ClassSummary(BaseModel):
+    name: str
+    room: str
+    building: str
+    total_student: int
 
+#for teacher
+class TeacherSchedule(BaseModel):
+    day: str
+    subject: str
+    room_name: str
+    start_time: time
+    end_time: time
+    class_info: ClassSummary
+
+class TeacherGeneralInfo(BaseModel):
+    teacher: TeacherInfo
+    total_student: int | None = None
+    total_class: int | None = None
+    total_hours: int | None = None
+    total_specialization: int | None = None
+    schedule: list[TeacherSchedule] = []
+
+
+    
 class ReportSummary(BaseModel):
     academic_year: str
     semester: int
@@ -55,16 +90,6 @@ class ReportFull(BaseModel):
     attendace_summary: AttendanceSummary
     score: list[ScoreResponse] = []
 
-class ClassDetailOut(BaseModel):
-    class_id: int
-    class_name: str
-    grade_level: str
-    major: str
-    academic_year: str
-    homeroom_teacher: TeacherInfo | None = None
-    default_room: str | None = None
-    total_student: int
-    students: list[StudentInClassOut]
 
 class StudentStandartResponse(BaseModel):
     name: str

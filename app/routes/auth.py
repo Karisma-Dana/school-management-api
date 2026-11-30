@@ -3,8 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.user import User
-from app.models.people import Student
+from app.models import *
 from app.core.security import verify_password, create__access_token, hash_password
 from app.schemas.auth import TokenResponse, RegisterResponse, StudentResgisterRequest
 
@@ -51,7 +50,7 @@ def login(
 
 
 @router.post(
-          "/register/student",
+          "/register",
           response_model=RegisterResponse,
           status_code=status.HTTP_201_CREATED)
 def register_student(
@@ -60,46 +59,63 @@ def register_student(
 ):
 
      #check apakah terdaftar jadi siswa:
-     student_exists = db.query(Student).filter(Student.nis == payload.nis).first()
-     if not student_exists:
+     student_exists = db.query(Student).filter(Student.nis == payload.nis_nip).first()
+
+     teacher_exists = db.query(Teacher).filter(Teacher.nip == payload.nis_nip).first()
+     
+     if not student_exists and not teacher_exists:
           raise HTTPException(
                status_code=status.HTTP_404_NOT_FOUND,
-               detail="NIS not found"
+               detail="NIS or NIP not found"
           )
 
-     account_exists = db.query(User).filter(User.username == payload.nis).first()
+     account_exists = db.query(User).filter(User.username == payload.nis_nip).first()
      if account_exists:
           raise HTTPException(
                status_code=status.HTTP_409_CONFLICT,
                detail="account allready exists"
           )
 
-     new_user = User(
-          username=payload.nis,
-          password_hash=hash_password(payload.password),
-          role="student", 
-          nis=payload.nis,
-     )
-     db.add(new_user)
-     db.commit()
-     db.refresh(new_user)
 
-     return RegisterResponse(
-          message="Resgistration Accepted", 
-          user_id=new_user.user_id,
-          username=new_user.username,
-          role=new_user.role,
-          nis=new_user.nis
-     )
+     if student_exists:
+          new_user = User(
+               username=payload.nis_nip,
+               password_hash=hash_password(payload.password),
+               role="student", 
+               nis=payload.nis_nip,
+          )
 
-     
+          
+          db.add(new_user)
+          db.commit()
+          db.refresh(new_user)
 
-     
-     
-     
+          return RegisterResponse(
+               message="Resgistration Accepted", 
+               user_id=new_user.user_id,
+               username=new_user.username,
+               role=new_user.role,
+               nis=new_user.nis
+          )
+     else:
+          new_user = User(
+               username=payload.nis_nip,
+               password_hash=hash_password(payload.password),
+               role="teacher", 
+               nip=payload.nis_nip
+          )
 
+          db.add(new_user)
+          db.commit()
+          db.refresh(new_user)
 
-
+          return RegisterResponse(
+               message="Resgistration Accepted", 
+               user_id=new_user.user_id,
+               username=new_user.username,
+               role=new_user.role,
+               nip=new_user.nip
+          )      
 
 
 @router.get("/me")

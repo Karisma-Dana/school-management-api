@@ -2,6 +2,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 from datetime import date
 
+
 class TeacherInfo(BaseModel):
     nip: str
     name : str
@@ -13,5 +14,7 @@ class TeacherInfo(BaseModel):
     address: str |None = None
     dob: date |None = None
     pob: str
+
+
     
     
