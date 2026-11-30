@@ -1,8 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from app.schemas import StudentStandartResponse, ReportFull, ReportSummary, ClassDetailOut,CheckInRequest, CheckInResponse
-
+from app.schemas import *
 from app.database import get_db
 from app.models.user import User
 from app.models.people import Student
@@ -31,11 +30,13 @@ def student_dashboard(
     return StudentStandartResponse(
         name=student.student_name,
         class_name=student_class.class_name if student_class else None,
+        photo_profile=generate_presigned_url(student.profile_pic),
         semester=academic_info["semester"],
         attendance_presentation=attendance_percentage if student_class else None,
         schdules_clasas=schedules if student_class else None,
         report_summary=report_summary
     )
+
 
 
 @router.get("/me/report", response_model=ReportFull)
@@ -83,6 +84,32 @@ def student_check_in(
         attendance_date=record.attendance_date,
         status=record.status,
     )
+@router.patch(
+        "/me/upload_photo", 
+        response_model=ProfilePicResponse, 
+        status_code=status.HTTP_200_OK)
+async def student_upload_photo(
+    photo: UploadFile = File(...), 
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db)
+):
+    student = db.query(Student).filter(Student.nis == current_user.nis).one()
+    old_object_key = student.profile_pic
+    is_replacing = old_object_key is not None
+
+    new_object_key = await upload_photo(photo, student.nis)
+    student.profile_pic = new_object_key
+    db.commit()
+    db.refresh(student)
+
+    if is_replacing:
+        delate_photo(old_object_key)
+
+    return ProfilePicResponse(
+        message="Photo profile have done change" if is_replacing else "photo submited",
+        profile_pic_url=generate_presigned_url(new_object_key)
+    )
+    
     
 
 

@@ -6,7 +6,7 @@ from app.models import (
     Class_TimeTable, TimeSlot, Subject, Teacher, ClassRoom, Subject_requirement, Student)
 from app.schemas import ReportSummary
 from fastapi import HTTPException, status
-
+from app.services import *
 
 
 def get_grade_and_semester(entry_year: int) -> dict:
@@ -71,7 +71,7 @@ def get_attendance_percentage(db: Session, student_nis: str) -> int:
     if total_days == 0:
         return 0
 
-    return round((total_hadir / total_hadir) * 100)
+    return round((total_hadir / total_days) * 100)
 
 
 
@@ -188,6 +188,7 @@ def get_student_schdules(db:Session, class_id: int ) -> list[dict]:
                 Teacher.teacher_name.label("teacher_name"),
                 Teacher.email.label("email"),
                 Teacher.phone_num.label("phone_num"),
+                Teacher.profile_pic.label("profile_picture"),
                 Teacher.sex.label("sex"),
                 Teacher.faith.label("faith"),
                 Teacher.address.label("address"),
@@ -217,6 +218,7 @@ def get_student_schdules(db:Session, class_id: int ) -> list[dict]:
                 "nip": row.nip,
                 "name":row.teacher_name,
                 "phone_number":row.phone_num,
+                "profile_picture": generate_presigned_url(row.profile_picture),
                 "email":row.email,
                 "sex": row.sex,
                 "faith": row.faith,
@@ -355,7 +357,7 @@ def get_class_detail(db: Session, class_id: int) -> dict:
             {
                 "nip" : kelas.teacher_homeroom.nip,
                 "name": kelas.teacher_homeroom.teacher_name,
-                "profile_picture": kelas.teacher_homeroom.profile_pic,
+                "profile_picture": generate_presigned_url(kelas.teacher_homeroom.profile_pic),
                 "phone_number": kelas.teacher_homeroom.phone_num,
                 "email": kelas.teacher_homeroom.email,
                 "sex": kelas.teacher_homeroom.sex,
@@ -375,7 +377,7 @@ def get_class_detail(db: Session, class_id: int) -> dict:
                 "sex": s.sex,
                 "faith": s.faith,
                 "address": s.address,
-                "profile_picture": s.profile_pic,
+                "profile_picture": generate_presigned_url(s.profile_pic),
                 "dob": s.dob,
                 "pob": s.pob
             }

@@ -33,14 +33,14 @@ class AttendanceSummary(BaseModel):
     alpa: int
     total_meetings: int
     attendance_percentage: float
-    message: str
+    message: str | None = None
 
 class ScoreResponse(BaseModel):
     subject_name: str
     tugas: float
     uts: float
     uas: float
-    teacher_note: str
+    teacher_note: str | None = None
 
 class ReportFull(BaseModel):
     nis: str
@@ -90,3 +90,7 @@ class CheckInResponse(BaseModel):
     nis: str
     attendance_date: date
     status: Status
+
+class ProfilePicResponse(BaseModel):
+    message: str
+    profile_pic_url: str

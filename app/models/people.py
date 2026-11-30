@@ -66,5 +66,3 @@ class Teacher(Base):
     school_classes = relationship("School_class", back_populates="teacher_homeroom")
     subject_specializations = relationship("Subject_specialization", back_populates="teacher")
 
-
-

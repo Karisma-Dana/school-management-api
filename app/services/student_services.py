@@ -75,7 +75,7 @@ def auto_mark_alpa():
         return
     today = now.date()
     current_ay = get_current_academic_year_str(now)
-    db: Session = SessionLocal
+    db: Session = SessionLocal()
 
     try:
         missing_nis_rows = (
