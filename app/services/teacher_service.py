@@ -10,11 +10,6 @@ from app.models import *
 from app.database import SessionLocal
 from app.services.storage import *
 
-# total_student: int | None = None
-#     total_class: int | None = None
-#     total_hours: int | None = None
-#     total_spesialization: int | None = None
-
 
 def teacher_info_summary(db: Session, nip: str, academic_year: str) -> dict:
 
@@ -215,6 +210,9 @@ def get_class_subject_scores(
         )
         for row in rows
     ]
+
+
+
 
 
 

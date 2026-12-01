@@ -7,6 +7,20 @@ from app.schemas.student import StudentInClassOut
 from app.models import Status
 
 
+class StudentInfo(BaseModel):
+    nis: str
+    name: str
+    major: str
+    entry_year: int
+    phone_number: str
+    sex: str
+    faith: str
+    address: str
+    profile_picture: str| None = None
+    dob: date
+    pob: str
+
+
 class ClassDetailOut(BaseModel):
     class_id: int
     class_name: str
@@ -92,7 +106,7 @@ class ReportFull(BaseModel):
 
 
 class StudentStandartResponse(BaseModel):
-    name: str
+    student: StudentInfo
     class_name: str | None = None
     photo_profile: str |None = None
     semester: int

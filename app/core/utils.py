@@ -6,6 +6,10 @@ from app.schemas import ReportSummary
 from fastapi import HTTPException, status
 from app.services import *
 
+from zoneinfo import ZoneInfo
+from datetime import date, datetime
+
+
 SCHOOL_TZ = ZoneInfo("Asia/Makassar")
 
 def get_current_academic_year(target_date: date | datetime | None = None) -> str:

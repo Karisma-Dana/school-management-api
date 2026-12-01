@@ -30,12 +30,11 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
-
+# "http://100.108.48.61:5173",
+#         "http://100.108.48.61:3000",
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://100.108.48.61:5173",
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

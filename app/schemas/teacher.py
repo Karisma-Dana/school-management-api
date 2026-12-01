@@ -41,6 +41,12 @@ class ScoreUpdateItem(BaseModel):
     tugas: float | None = None
     teacher_note: float | None = None
     
+class TeacherSubjectOut(BaseModel):
+    subject_id: int
+    subject_name: str
 
+class TeacherSubjectClassOut(BaseModel):
+    class_id: int
+    class_name: str
     
     

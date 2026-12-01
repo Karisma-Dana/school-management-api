@@ -119,6 +119,7 @@ class day (str, enum.Enum):
     Rabu = "Rabu"
     Kamis = "Kamis"
     Jumat = "Jumat"
+    Sabtu = "Sabtu"
 
 
 #timetable

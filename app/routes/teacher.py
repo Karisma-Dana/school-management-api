@@ -139,3 +139,77 @@ def homeroom(
 
     return get_class_detail(db, class_id)
 
+@router.get("/me/subjects", 
+            response_model=list[TeacherSubjectOut],
+            status_code=status.HTTP_200_OK)
+def get_my_tought_subjects(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_teacher)
+):
+
+    now_academic_year = get_current_academic_year(datetime.now(SCHOOL_TZ).date())
+
+    rows = (
+        db.query(
+            Subject.subject_id,
+            Subject.subject_name
+        )
+        .select_from(Teacher_assignment)
+        .join(Subject, Teacher_assignment.subject_id == Subject.subject_id)
+        .join(School_class, Teacher_assignment.class_id == School_class.class_id)
+        .join(Academic_year, School_class.academic_year_id == Academic_year.academic_year_id)
+        .filter(
+            Teacher_assignment.nip == current_user.nip,
+            Academic_year.academic_year == now_academic_year
+        )
+        .distinct()
+        .order_by(Subject.subject_name.asc())
+        .all()
+
+    )
+
+    return [
+        TeacherSubjectOut(
+            subject_id=row.subject_id,
+            subject_name=row.subject_name
+        )
+        for row in rows
+    ]
+
+@router.get("/me/subjects/{subject_id}/classes",
+            response_model=list[TeacherSubjectClassOut],
+            status_code=status.HTTP_200_OK)
+def get_my_tought_class(
+    subject_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_teacher),
+):
+
+    now_academic_year = get_current_academic_year(datetime.now(SCHOOL_TZ).date())
+
+    rows = (
+        db.query(
+            School_class.class_id.label("class_id"),
+            School_class.class_name.label("class_name")
+        )
+        .select_from(Teacher_assignment)
+        .join(School_class, Teacher_assignment.class_id == School_class.class_id)
+        .join(Academic_year, School_class.academic_year_id == Academic_year.academic_year_id)
+        .filter(
+            Teacher_assignment.nip == current_user.nip,
+            Teacher_assignment.subject_id == subject_id,
+            Academic_year.academic_year == now_academic_year,
+        )
+        .distinct()
+        .order_by(School_class.class_name.asc())
+        .all()
+    )
+
+    return [
+        TeacherSubjectClassOut(
+            class_id=row.class_id,
+            class_name=row.class_name
+        )
+        for row in rows
+    ]
+
