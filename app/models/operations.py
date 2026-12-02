@@ -58,7 +58,6 @@ class School_class(Base):
     )
 
 
-
 class Class_enrol(Base):
     __tablename__ = "class_enrolment"
 

@@ -1,5 +1,5 @@
 from datetime import date
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, with_loader_criteria
 from sqlalchemy import func, case, between
 from app.models import *
 from app.schemas import ReportSummary
@@ -312,6 +312,7 @@ def get_student_report(db: Session, student_nis: str, academic_year: str, semest
         .join(Teacher, School_class.homeroom_teacher == Teacher.nip)
         .filter(
             Student.nis == student_nis,
+            Student.deleted_at.is_(None),
             Academic_year.academic_year == academic_year,            
         ).first()
     )
@@ -342,6 +343,7 @@ def get_class_detail(db: Session, class_id: int) -> dict:
         db.query(School_class)
         .options(
             joinedload(School_class.class_enrolments).joinedload(Class_enrol.student),
+            with_loader_criteria(Student, Student.deleted_at.is_(None)),
             joinedload(School_class.grade_level),
             joinedload(School_class.major),
             joinedload(School_class.teacher_homeroom),
@@ -359,7 +361,7 @@ def get_class_detail(db: Session, class_id: int) -> dict:
             detail="cant found class"
         )
     #extract all student object
-    students = [enrol.student for enrol in kelas.class_enrolments]
+    students = [enrol.student for enrol in kelas.class_enrolments if enrol.student is not None]
 
     return{
         "class_id": kelas.class_id,

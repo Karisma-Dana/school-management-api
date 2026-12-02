@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
+from app.core.utils import get_class_detail, get_current_academic_year
 from app.schemas import *
 from app.database import get_db
 from app.models import *
@@ -120,7 +121,7 @@ def homeroom(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_teacher),
 ):
-
+    
     now_academic_year = get_current_academic_year(datetime.now(SCHOOL_TZ).date())
     class_id = (
         db.query(
