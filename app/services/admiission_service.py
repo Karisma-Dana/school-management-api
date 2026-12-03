@@ -5,7 +5,6 @@ from app.models import *
 from collections import deque
 from datetime import datetime
 
-import pulp
 from fastapi import HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session

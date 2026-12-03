@@ -173,10 +173,6 @@ def get_all_rooms(
 ]
 
 
-
-
-
-
 @router.post("/me/student/register", status_code=status.HTTP_200_OK)
 def student_register(
     payload: StudentRegister,
@@ -220,6 +216,8 @@ def student_register(
     db.add(new_student)
     db.commit()
     db.refresh(new_student)
+   
+   
    
 
 @router.post("/me/teacher/register", status_code=status.HTTP_201_CREATED)
@@ -305,5 +303,36 @@ def get_admission_capacity(
         db=db,
         min_classes_per_major=min_classes_per_major,
     )
+
+
+
+@router.get("/me/dashbord", status_code=status.HTTP_200_OK)
+def get_dashbord_info(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    
+    now_academic_year = get_current_academic_year(datetime.now(SCHOOL_TZ).date())
+    
+    result = (
+        db.query(
+            func.count(func.distinct(Class_enrol.nis)).label("total_student"),
+            func.count(func.distinct(Class_enrol.class_id)).label("total_class")
+        )
+        .select_from(Class_enrol)
+        .join(Student, Class_enrol.nis == Student.nis)
+        .join(School_class, Class_enrol.class_id == School_class.class_id)
+        .join(Academic_year, School_class.academic_year_id == Academic_year.academic_year_id)
+        .filter(
+            Academic_year.academic_year == now_academic_year,
+            
+        )
+    )
+    
+
+
+
+
+
 
 
