@@ -14,6 +14,8 @@ from datetime import date
 router = APIRouter(prefix="/admin", tags=["admin_session"])
 
 
+CURRICULUM_ID = 1 #kurikulum merdeka
+
 @router.patch("/me/student/{nis}/update", status_code=status.HTTP_200_OK)
 def update_student(
     nis: str,
@@ -75,6 +77,7 @@ def update_student(
     }
 
 
+    
 
 @router.delete("/me/student/{nis}/delete", status_code=status.HTTP_200_OK)
 def soft_delete_student(
@@ -314,10 +317,9 @@ def get_dashbord_info(
     
     now_academic_year = get_current_academic_year(datetime.now(SCHOOL_TZ).date())
     
-    result = (
+    total_student= (
         db.query(
-            func.count(func.distinct(Class_enrol.nis)).label("total_student"),
-            func.count(func.distinct(Class_enrol.class_id)).label("total_class")
+            func.count(func.distinct(Class_enrol.nis)),
         )
         .select_from(Class_enrol)
         .join(Student, Class_enrol.nis == Student.nis)
@@ -325,9 +327,138 @@ def get_dashbord_info(
         .join(Academic_year, School_class.academic_year_id == Academic_year.academic_year_id)
         .filter(
             Academic_year.academic_year == now_academic_year,
-            
-        )
+            Student.deleted_at.is_(None),
+        ).scalar()
     )
+    
+    total_class = (
+        db.query(
+            func.count(func.distinct(School_class.class_id))
+        )
+        .select_from(School_class)
+        .join(Academic_year, School_class.academic_year_id == Academic_year.academic_year_id)
+        .filter(
+            Academic_year.academic_year == now_academic_year
+        )
+        .scalar()
+    )
+    
+    total_teacher = (
+        db.query(
+            func.count(func.distinct(Teacher.nip))
+            )
+        .select_from(Teacher)
+        .filter(
+            Teacher.deleted_at.is_(None)
+        )
+        .scalar()
+    )
+    
+    total_rooms = (
+        db.query(
+            func.count(ClassRoom.room_id)
+        )
+        .select_from(ClassRoom)
+        .filter(
+            ClassRoom.deleted_at.is_(None)
+        )
+        .scalar()
+    )
+    
+    curriculum_name = db.query(Curriculum.curriculum_name).filter(Curriculum.curriculum_id == CURRICULUM_ID).scalar()
+    rooms_by_type = (
+        db.query(
+            Room_type.room_type.label("room_type"),
+            func.count(ClassRoom.room_id).label("total")
+        )
+        .outerjoin(
+            ClassRoom,
+            and_(
+                Room_type.room_type_id == ClassRoom.room_type_id,
+                ClassRoom.deleted_at.is_(None)
+            )
+        )
+        .group_by(
+            Room_type.room_type_id,
+            Room_type.room_type
+        ).all()
+    )
+    
+    student_per_year = (
+        db.query(
+            Student.entry_year.label("entry_year"),
+            func.count(Student.nis).label("total")
+        )
+        .group_by(Student.entry_year)
+        .order_by(Student.entry_year.asc())
+        .all()
+    )
+    
+    
+    return {
+        "total_student": total_student,
+        "total_class": total_class,
+        "total_teacher": total_teacher,
+        "total_rooms": total_rooms,
+        "student_per_year":[{
+            "entry_year": s.entry_year,
+            "total_student": int(s.total),
+        } for s in student_per_year
+        ],
+        "rooms_by_type": [
+            {
+                "room_type": r.room_type,
+                "total": r.total,
+            }
+            for r in rooms_by_type
+        ]
+        
+    }
+    
+      
+@router.get("/me/dropdown", response_model=GetDropdown ,status_code=status.HTTP_200_OK)
+def get_dropdown(
+    db: Session = Depends(get_db), 
+    current_user: User = Depends(require_admin)
+    ):
+    
+    majors_choice = (
+        db.query(Major.major_id, Major.major_name)
+        .order_by(Major.major_id.asc())
+        .all()
+    )
+    
+    subjects_choice = (
+        db.query(
+            Subject.subject_id,
+            Subject.subject_name,
+        )
+        .order_by(Subject.subject_id.asc())
+        .all()
+    )
+    
+    return {
+        "major": [
+            {
+                "id": m.major_id,
+                "name": m.major_name
+            }for m in majors_choice
+        ],
+        "subject":[
+            {
+                "id": s.subject_id,
+                "name": s.subject_name
+            }for s in subjects_choice
+        ],
+        "faith": [f.value for f in Faith],
+        "sex": [s.value for s in Sex]
+    }
+    
+    
+    
+    
+
+    
     
 
 

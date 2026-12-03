@@ -1,5 +1,6 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, SmallInteger, CheckConstraint, Time, UniqueConstraint, Boolean
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, Integer, String, ForeignKey, SmallInteger, CheckConstraint, Time, UniqueConstraint, Boolean, DateTime
+from sqlalchemy.orm import relationship, Mapped, mapped_column
+from datetime import date, datetime
 from app.database import Base
 
 
@@ -25,6 +26,8 @@ class ClassRoom(Base):
         ForeignKey("room_type.room_type_id", ondelete="RESTRICT", onupdate="CASCADE"),
         nullable=False
     )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+
     capacity = Column(Integer, nullable=False)
     building = Column(String(50), nullable=True)
     floor = Column(SmallInteger, nullable=True)

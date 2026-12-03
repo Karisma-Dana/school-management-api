@@ -50,3 +50,15 @@ class TeacherUpdate(BaseModel):
     dob: date | None = None
     pob: str | None = None
     spesialization: list[int] | None = Field(None, description="List of specialization IDs for the teacher")
+    
+    
+
+class DropdownItem(BaseModel):
+    id: int
+    name: str
+
+class GetDropdown(BaseModel):
+    major: list[DropdownItem]
+    subject: list[DropdownItem]
+    faith: list[str]
+    sex: list[str]

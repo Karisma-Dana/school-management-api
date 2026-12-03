@@ -59,9 +59,9 @@ def register_student(
 ):
 
      #check apakah terdaftar jadi siswa:
-     student_exists = db.query(Student).filter(Student.nis == payload.nis_nip).first()
+     student_exists = db.query(Student).filter(Student.nis == payload.nis_nip, Student.deleted_at.is_(None)).first()
 
-     teacher_exists = db.query(Teacher).filter(Teacher.nip == payload.nis_nip).first()
+     teacher_exists = db.query(Teacher).filter(Teacher.nip == payload.nis_nip, Student.deleted_at.is_(None)).first()
      
      if not student_exists and not teacher_exists:
           raise HTTPException(
@@ -116,15 +116,3 @@ def register_student(
                role=new_user.role,
                nip=new_user.nip
           )      
-
-
-@router.get("/me")
-def test_current_user(current_user: User = Depends(get_current_user)):
-    return {
-        "status": "Token valid!",
-        "user_id": current_user.user_id,
-        "username": current_user.username,
-        "role": current_user.role,
-        "nis": current_user.nis,
-        "nip": current_user.nip,
-    }
