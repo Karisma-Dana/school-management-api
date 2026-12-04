@@ -3,11 +3,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from app.schemas import *
 from app.database import get_db
-from app.models.user import User
-from app.models.people import Student
-from app.core import (get_grade_and_semester, get_current_user, get_current_class, 
-get_attendance_percentage, require_student, get_report_summary, get_student_schdules, 
-get_student_report, get_class_detail )
+from app.models import *
+from app.core import *
 
 from app.services import *
 
@@ -35,15 +32,29 @@ def student_dashboard(
         )
         .select_from(Student)
         .join(Major, Student.major_id == Major.major_id)
-        .filter(Student.nis == current_student.nis).one())
+        .filter(
+            Student.nis == current_student.nis).one())
 
+    today = datetime.now(SCHOOL_TZ).date()
+    attendance_status = (
+        db.query(
+            Attendance.status,
+        )
+        .select_from(Attendance)
+        .filter(
+            Attendance.nis == student.nis,
+            Attendance.attendance_date == today,
+        ).scalar()
+    )
 
     academic_info = get_grade_and_semester(student.entry_year)
     student_class = get_current_class(db, student.nis, academic_info["grade"])
     attendance_percentage = get_attendance_percentage(db, student.nis)
-    schedules=get_student_schdules(db, student_class.class_id)
+    schedules=get_student_schdules(db, student_class.class_id if student_class else [])
 
     report_summary = get_report_summary(db, student.nis)
+    
+    
 
     student_info = StudentInfo(
         nis=student.nis,
@@ -53,7 +64,7 @@ def student_dashboard(
         phone_number=student.phone_number,
         sex=student.sex,
         faith=student.faith,
-        address=student.faith,
+        address=student.address,
         profile_picture=student.profile_picture,
         dob=student.dob,
         pob=student.pob,
@@ -62,6 +73,7 @@ def student_dashboard(
     return StudentStandartResponse(
         student=student_info,
         class_name=student_class.class_name if student_class else None,
+        attendance_status=attendance_status.value if attendance_status else None,
         photo_profile=generate_presigned_url(student.profile_picture),
         semester=academic_info["semester"],
         attendance_presentation=attendance_percentage if student_class else None,

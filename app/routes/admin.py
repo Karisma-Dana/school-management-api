@@ -394,6 +394,38 @@ def get_dashbord_info(
         .all()
     )
     
+    now_academic_year = get_current_academic_year(datetime.now(SCHOOL_TZ).date())
+    list_major_info  =  (
+        db.query(
+            func.count(func.distinct(Class_enrol.nis)).label("total_student"),
+            Academic_year.academic_year.label("academic_year"),
+            Major.major_name.label("major_name"),
+            Grade_level.grade_level.label("grade_level"),
+            func.count(func.distinct(Class_enrol.class_id)).label("total_class"),
+        )
+        .select_from(Class_enrol)
+        .join(School_class, Class_enrol.class_id == School_class.class_id)
+        .join(Student, Class_enrol.nis == Student.nis)
+        .join(Major, School_class.major_id == Major.major_id)
+        .join(Academic_year, School_class.academic_year_id == Academic_year.academic_year_id)
+        .join(Grade_level, School_class.grade_level_id == Grade_level.grade_level_id)
+        .filter(
+            Academic_year.academic_year == now_academic_year,
+            Student.deleted_at.is_(None),
+        )
+        .group_by(
+            Academic_year.academic_year,
+            Major.major_id, 
+            Major.major_name, 
+            Grade_level.grade_level_id, 
+            Grade_level.grade_level)
+        .order_by(Major.major_id.asc(), Grade_level.grade_level_id.asc())
+        .all()
+    )
+        
+        
+        
+    
     
     return {
         "total_student": total_student,
@@ -411,6 +443,15 @@ def get_dashbord_info(
                 "total": r.total,
             }
             for r in rooms_by_type
+        ],
+        "data_summary": [
+            {
+                "academic_year": d.academic_year,
+                "major": d.major_name,
+                "grade": d.grade_level,
+                "total_class": d.total_class,
+                "total_student": d.total_student,
+            } for d in list_major_info
         ]
         
     }
@@ -445,6 +486,10 @@ def get_dropdown(
         .order_by(Room_type.room_type_id.asc())
         .all()
     )
+    
+    #get jurusan kelas(grade) total siswa total kelas 
+    
+    
     
     
     return {

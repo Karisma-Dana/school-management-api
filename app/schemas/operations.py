@@ -107,6 +107,7 @@ class ReportFull(BaseModel):
 
 class StudentStandartResponse(BaseModel):
     student: StudentInfo
+    attendance_status: Status | None = None
     class_name: str | None = None
     photo_profile: str |None = None
     semester: int

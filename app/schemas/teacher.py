@@ -39,7 +39,7 @@ class ScoreUpdateItem(BaseModel):
     uts: float | None = None
     uas: float |None = None
     tugas: float | None = None
-    teacher_note: float | None = None
+    teacher_note: str |None = None
     
 class TeacherSubjectOut(BaseModel):
     subject_id: int

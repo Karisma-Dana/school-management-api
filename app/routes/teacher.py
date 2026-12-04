@@ -21,6 +21,9 @@ def teacher_dashboard(
     return get_teacher_general_info(db, now_academic_year, current_user.nip)
     
 
+
+
+
 @router.get(
     "/me/classes/{class_id}/subjects/{subject_id}/scores",
     response_model=list[StudentScoreItem],
@@ -116,6 +119,8 @@ def save_student_scores(
     db.commit()
 
 
+
+
 @router.get("/me/homeroom", response_model=ClassDetailOut)
 def homeroom(
     db: Session = Depends(get_db),
@@ -139,6 +144,10 @@ def homeroom(
         )
 
     return get_class_detail(db, class_id)
+
+
+
+
 
 @router.get("/me/subjects", 
             response_model=list[TeacherSubjectOut],
@@ -176,6 +185,10 @@ def get_my_tought_subjects(
         )
         for row in rows
     ]
+
+
+
+
 
 @router.get("/me/subjects/{subject_id}/classes",
             response_model=list[TeacherSubjectClassOut],
