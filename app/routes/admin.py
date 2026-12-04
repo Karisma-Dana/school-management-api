@@ -436,6 +436,16 @@ def get_dropdown(
         .order_by(Subject.subject_id.asc())
         .all()
     )
+
+    rooms_type = (
+        db.query(
+            Room_type.room_type_id,
+            Room_type.room_type,
+        )
+        .order_by(Room_type.room_type_id.asc())
+        .all()
+    )
+    
     
     return {
         "major": [
@@ -449,6 +459,12 @@ def get_dropdown(
                 "id": s.subject_id,
                 "name": s.subject_name
             }for s in subjects_choice
+        ],
+        "room_type":[
+            {
+                "id": r.room_type_id,
+                "name": r.room_type
+            }for r in rooms_type
         ],
         "faith": [f.value for f in Faith],
         "sex": [s.value for s in Sex]

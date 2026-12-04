@@ -60,5 +60,6 @@ class DropdownItem(BaseModel):
 class GetDropdown(BaseModel):
     major: list[DropdownItem]
     subject: list[DropdownItem]
+    room_type: list[DropdownItem]
     faith: list[str]
     sex: list[str]
