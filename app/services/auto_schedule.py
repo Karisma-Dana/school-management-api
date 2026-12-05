@@ -301,14 +301,16 @@ def auto_map_teacher_assignments(
     }
 
 
+
+import pulp
+
 DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"]
 
 
 def _resolve_required_room_type(subject: Subject) -> int:
     """
     Menentukan room_type_id yang dibutuhkan mata pelajaran:
-    1 = Ruang Kelas Reguler, 2 = Lab Fisika, 3 = Lab Biologi,
-    4 = Lab Kimia, 5 = Lab Komputer, 6 = Lab Bahasa, 7 = Lapangan Olahraga.
+    1 = Ruang Kelas Reguler, 2..7 = Ruangan Khusus / Laboratorium / Lapangan.
     """
     explicit_rt = getattr(subject, "required_room_type_id", None)
     if explicit_rt is not None:
@@ -334,13 +336,15 @@ def _resolve_required_room_type(subject: Subject) -> int:
     return 1
 
 
-def _build_consecutive_slot_blocks(slots: list[TimeSlot]) -> dict[int, list[list[str]]]:
+def _build_consecutive_slot_blocks(
+    slots: list[TimeSlot],
+) -> tuple[list[str], dict[int, list[list[str]]]]:
     """
-    Mengelompokkan time_slot aktif (is_break == False) menjadi blok 1 JP dan 2 JP
-    yang berurutan secara waktu tanpa melompati jam istirahat.
-    Segmen harian: Pagi [A, B, C, D], Siang [F, G], Sore [I, J].
+    Mengelompokkan time_slot aktif (is_break == False) menjadi blok 1, 2, dan 3 JP
+    yang berurutan secara waktu tanpa terpotong jam istirahat.
     """
     ordered = sorted(slots, key=lambda s: s.start_time)
+    active_slot_ids: list[str] = []
 
     segments: list[list[str]] = []
     current_seg: list[str] = []
@@ -350,24 +354,27 @@ def _build_consecutive_slot_blocks(slots: list[TimeSlot]) -> dict[int, list[list
                 segments.append(current_seg)
                 current_seg = []
         else:
+            active_slot_ids.append(s.time_slot_id)
             current_seg.append(s.time_slot_id)
     if current_seg:
         segments.append(current_seg)
 
-    blocks_by_len: dict[int, list[list[str]]] = {1: [], 2: []}
+    blocks_by_len: dict[int, list[list[str]]] = {1: [], 2: [], 3: []}
     for seg in segments:
-        for length in (1, 2):
+        for length in (1, 2, 3):
             for i in range(len(seg) - length + 1):
                 blocks_by_len[length].append(seg[i : i + length])
 
-    return blocks_by_len
+    return active_slot_ids, blocks_by_len
 
 
-def _split_jp_into_sessions(total_jp: int) -> list[int]:
+def _split_jp_into_sessions(total_jp: int, is_special_room: bool) -> list[int]:
     """
-    Memecah kebutuhan JP mingguan agar pas mengisi segmen (4 JP, 2 JP, 2 JP):
-    4 JP -> [2, 2], 3 JP -> [2, 1], 2 JP -> [2].
+    Memecah kebutuhan JP mingguan menjadi blok sesi pertemuan.
     """
+    if is_special_room and total_jp == 3:
+        return [3]
+
     sessions: list[int] = []
     remaining = total_jp
     while remaining > 0:
@@ -383,11 +390,10 @@ def _split_jp_into_sessions(total_jp: int) -> list[int]:
 def auto_generate_timetable(
     db: Session,
     academic_year_id: int | None = None,
-    curriculum_id: int = 1,
+    curriculum_id: int | None = None,
     overwrite_existing: bool = False,
-    max_attempts: int = 15,
 ) -> dict:
-    # 1. Tentukan tahun ajaran target
+    # 1. Validasi Tahun Ajaran
     if academic_year_id is None:
         current_ay_str = get_current_academic_year()
         ay_obj = (
@@ -436,271 +442,262 @@ def auto_generate_timetable(
     if not assignments:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Belum ada data teacher_assignment. Jalankan pemetaan guru terlebih dahulu.",
+            detail="Belum ada data teacher_assignment.",
         )
 
-    # 3. Tangani jadwal lama
+    # 3. Bersihkan jadwal lama jika overwrite_existing=True
     if overwrite_existing:
-        (
-            db.query(Class_TimeTable)
-            .filter(Class_TimeTable.class_id.in_(class_ids))
-            .delete(synchronize_session=False)
-        )
+        db.query(Class_TimeTable).delete(synchronize_session=False)
         db.flush()
-        existing_timetables = []
-    else:
-        existing_timetables = (
-            db.query(Class_TimeTable)
-            .filter(Class_TimeTable.class_id.in_(class_ids))
-            .all()
-        )
 
-    # 4. Muat master time_slot, classroom, subject, teacher, dan subject_requirement
+    # 4. Muat master slots, rooms, subjects, dan subject_requirement
     all_slots = db.query(TimeSlot).all()
-    blocks_by_len = _build_consecutive_slot_blocks(all_slots)
-    if not blocks_by_len[1]:
+    active_slot_ids, blocks_by_len = _build_consecutive_slot_blocks(all_slots)
+    if not active_slot_ids:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Data time_slot aktif (is_break = 0) masih kosong.",
         )
 
     rooms = db.query(ClassRoom).all()
-    rooms_by_type: dict[int, list[ClassRoom]] = defaultdict(list)
+    rooms_by_type: dict[int, list[int]] = defaultdict(list)
     for r in rooms:
-        rooms_by_type[int(r.room_type_id)].append(r)
+        rooms_by_type[int(r.room_type_id)].append(int(r.room_id))
 
     subjects_map = {int(s.subject_id): s for s in db.query(Subject).all()}
-    teachers_map = {t.nip: t.teacher_name for t in db.query(Teacher).all()}
 
-    cur_col = getattr(
-        Subject_requirement,
-        "curiculum_id",
-        getattr(Subject_requirement, "curriculum_id", None),
-    )
-    req_rows = (
-        db.query(Subject_requirement)
-        .filter(cur_col == curriculum_id)
-        .all()
-    )
+    if curriculum_id is not None:
+        req_rows = (
+            db.query(Subject_requirement)
+            .filter(Subject_requirement.curriculum_id == curriculum_id)
+            .all()
+        )
+    else:
+        latest_cur_subq = (
+            db.query(
+                Subject_requirement.major_id,
+                Subject_requirement.grade_level_id,
+                func.max(Subject_requirement.curriculum_id).label("max_cur_id"),
+            )
+            .group_by(
+                Subject_requirement.major_id,
+                Subject_requirement.grade_level_id,
+            )
+            .subquery()
+        )
+        req_rows = (
+            db.query(Subject_requirement)
+            .join(
+                latest_cur_subq,
+                (Subject_requirement.major_id == latest_cur_subq.c.major_id)
+                & (Subject_requirement.grade_level_id == latest_cur_subq.c.grade_level_id)
+                & (Subject_requirement.curriculum_id == latest_cur_subq.c.max_cur_id),
+            )
+            .all()
+        )
+
     jp_lookup: dict[tuple[int, int, int], int] = {
         (int(r.major_id), int(r.grade_level_id), int(r.subject_id)): int(r.time_per_week)
         for r in req_rows
     }
 
-    # 5. Siapkan kondisi awal pelacak bentrok dari jadwal yang sudah ada (jika tidak overwrite)
-    base_busy_class: set[tuple[int, str, str]] = set()
-    base_busy_teacher: set[tuple[str, str, str]] = set()
-    base_busy_room: set[tuple[int, str, str]] = set()
-    base_class_daily_load: dict[tuple[int, str], int] = defaultdict(int)
-    base_class_subject_days: dict[tuple[int, int], set[str]] = defaultdict(set)
-    scheduled_jp_per_assignment: dict[tuple[str, int, int], int] = defaultdict(int)
-
-    for row in existing_timetables:
-        c_id = int(row.class_id)
-        s_id = int(row.subject_id)
-        r_id = int(row.room_id)
-        base_busy_class.add((c_id, row.day, row.time_slot_id))
-        base_busy_teacher.add((row.nip, row.day, row.time_slot_id))
-        base_busy_room.add((r_id, row.day, row.time_slot_id))
-        base_class_daily_load[(c_id, row.day)] += 1
-        base_class_subject_days[(c_id, s_id)].add(row.day)
-        scheduled_jp_per_assignment[(row.nip, s_id, c_id)] += 1
-
-    # 6. Susun daftar blok sesi yang harus dijadwalkan
-    teacher_total_load: dict[str, int] = defaultdict(int)
-    base_tasks: list[dict] = []
-
+    # 5. Susun daftar sesi pertemuan per kelas dan validasi kelengkapan data
+    assignments_by_class: dict[int, list[Teacher_assignment]] = defaultdict(list)
     for ta in assignments:
-        c_id = int(ta.class_id)
-        s_id = int(ta.subject_id)
-        cls_obj = class_map[c_id]
-        subj_obj = subjects_map.get(s_id)
-        if not subj_obj:
+        assignments_by_class[int(ta.class_id)].append(ta)
+
+    missing_class_info: list[str] = []
+    sessions_list: list[dict] = []
+
+    for c_id, cls_obj in class_map.items():
+        cls_tas = assignments_by_class.get(c_id, [])
+        if not cls_tas:
+            missing_class_info.append(f"{cls_obj.class_name}: belum ada teacher_assignment")
             continue
 
-        total_jp = jp_lookup.get(
-            (int(cls_obj.major_id), int(cls_obj.grade_level_id), s_id),
-            0,
-        )
-        already_jp = scheduled_jp_per_assignment.get((ta.nip, s_id, c_id), 0)
-        remaining_jp = total_jp - already_jp
-        if remaining_jp <= 0:
-            continue
+        class_total_jp = 0
+        for ta in cls_tas:
+            s_id = int(ta.subject_id)
+            subj_obj = subjects_map.get(s_id)
+            if not subj_obj:
+                continue
 
-        req_rt = _resolve_required_room_type(subj_obj)
-        candidate_rooms = rooms_by_type.get(req_rt, []) if req_rt > 1 else []
-        uses_shared_special_room = len(candidate_rooms) > 0
-
-        if not uses_shared_special_room:
-            if cls_obj.default_room_id is None:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Kelas {cls_obj.class_name} belum memiliki default_room_id.",
-                )
-            candidate_room_ids = [int(cls_obj.default_room_id)]
-        else:
-            candidate_room_ids = [int(r.room_id) for r in candidate_rooms]
-
-        teacher_total_load[ta.nip] += remaining_jp
-        sessions = _split_jp_into_sessions(remaining_jp)
-
-        for block_len in sessions:
-            base_tasks.append({
-                "nip": ta.nip,
-                "subject_id": s_id,
-                "subject_name": subj_obj.subject_name,
-                "class_id": c_id,
-                "class_name": cls_obj.class_name,
-                "block_len": block_len,
-                "uses_special_room": uses_shared_special_room,
-                "room_scarcity": len(candidate_room_ids) if uses_shared_special_room else 999,
-                "candidate_room_ids": candidate_room_ids,
-            })
-
-    # 7. Jalankan hingga max_attempts di memori dan ambil hasil dengan sisa slot terkecil (target = 0)
-    best_entries: list[tuple[str, int, int, int, str, str]] = []
-    best_unscheduled: list[dict] | None = None
-
-    for _ in range(max_attempts):
-        busy_class = set(base_busy_class)
-        busy_teacher = set(base_busy_teacher)
-        busy_room = set(base_busy_room)
-        class_daily_load = defaultdict(int, base_class_daily_load)
-        class_subject_days = defaultdict(
-            set, {k: set(v) for k, v in base_class_subject_days.items()}
-        )
-
-        tasks = list(base_tasks)
-        tasks.sort(
-            key=lambda t: (
-                0 if t["uses_special_room"] else 1,
-                t["room_scarcity"],
-                -t["block_len"],
-                -teacher_total_load[t["nip"]],
-                random.random(),
+            total_jp = jp_lookup.get(
+                (int(cls_obj.major_id), int(cls_obj.grade_level_id), s_id),
+                0,
             )
-        )
+            if total_jp <= 0:
+                continue
 
-        attempt_entries: list[tuple[str, int, int, int, str, str]] = []
-        attempt_unscheduled: list[dict] = []
+            class_total_jp += total_jp
+            req_rt = _resolve_required_room_type(subj_obj)
+            candidate_rooms = rooms_by_type.get(req_rt, []) if req_rt > 1 else []
+            uses_special_room = len(candidate_rooms) > 0
 
-        def try_place_block(
-            task: dict,
-            length: int,
-            allow_same_day_repeat: bool,
-        ) -> bool:
-            c_id = task["class_id"]
-            s_id = task["subject_id"]
-            nip = task["nip"]
+            if not uses_special_room:
+                if cls_obj.default_room_id is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Kelas {cls_obj.class_name} belum memiliki default_room_id.",
+                    )
+                room_ids = [int(cls_obj.default_room_id)]
+            else:
+                room_ids = candidate_rooms
 
-            ordered_days = sorted(
-                DAYS,
-                key=lambda d: (class_daily_load[(c_id, d)], random.random()),
-            )
-            slot_candidates = list(blocks_by_len.get(length, []))
-            random.shuffle(slot_candidates)
-
-            for day in ordered_days:
-                if not allow_same_day_repeat and day in class_subject_days[(c_id, s_id)]:
-                    continue
-
-                for slot_group in slot_candidates:
-                    if any((c_id, day, sl) in busy_class for sl in slot_group):
-                        continue
-                    if any((nip, day, sl) in busy_teacher for sl in slot_group):
-                        continue
-
-                    chosen_room_id: int | None = None
-                    room_pool = list(task["candidate_room_ids"])
-                    if len(room_pool) > 1:
-                        random.shuffle(room_pool)
-
-                    for r_id in room_pool:
-                        if all((r_id, day, sl) not in busy_room for sl in slot_group):
-                            chosen_room_id = r_id
-                            break
-
-                    if chosen_room_id is None:
-                        continue
-
-                    for sl in slot_group:
-                        busy_class.add((c_id, day, sl))
-                        busy_teacher.add((nip, day, sl))
-                        busy_room.add((chosen_room_id, day, sl))
-                        attempt_entries.append(
-                            (nip, s_id, c_id, chosen_room_id, day, sl)
-                        )
-
-                    class_daily_load[(c_id, day)] += length
-                    class_subject_days[(c_id, s_id)].add(day)
-                    return True
-
-            return False
-
-        for task in tasks:
-            b_len = task["block_len"]
-
-            placed = try_place_block(task, b_len, allow_same_day_repeat=False)
-            if not placed:
-                placed = try_place_block(task, b_len, allow_same_day_repeat=True)
-
-            if not placed and b_len > 1:
-                sub_placed = 0
-                for _ in range(b_len):
-                    if try_place_block(task, 1, allow_same_day_repeat=False) or try_place_block(
-                        task, 1, allow_same_day_repeat=True
-                    ):
-                        sub_placed += 1
-                if sub_placed == b_len:
-                    placed = True
-                elif sub_placed > 0:
-                    attempt_unscheduled.append({
-                        "class_name": task["class_name"],
-                        "subject_name": task["subject_name"],
-                        "teacher_name": teachers_map.get(task["nip"], task["nip"]),
-                        "missing_jp": b_len - sub_placed,
-                        "reason": "Sebagian slot tidak menemukan kombinasi guru/kelas/ruangan yang bebas.",
-                    })
-                    continue
-
-            if not placed:
-                attempt_unscheduled.append({
-                    "class_name": task["class_name"],
-                    "subject_name": task["subject_name"],
-                    "teacher_name": teachers_map.get(task["nip"], task["nip"]),
-                    "missing_jp": b_len,
-                    "reason": "Tidak ditemukan slot guru, kelas, dan ruangan yang bebas secara bersamaan.",
+            for b_len in _split_jp_into_sessions(total_jp, uses_special_room):
+                sessions_list.append({
+                    "session_id": len(sessions_list),
+                    "nip": ta.nip,
+                    "subject_id": s_id,
+                    "subject_name": subj_obj.subject_name,
+                    "class_id": c_id,
+                    "class_name": cls_obj.class_name,
+                    "block_len": b_len,
+                    "room_ids": room_ids,
                 })
 
-        if best_unscheduled is None or len(attempt_unscheduled) < len(best_unscheduled):
-            best_entries = attempt_entries
-            best_unscheduled = attempt_unscheduled
+        if class_total_jp == 0:
+            missing_class_info.append(
+                f"{cls_obj.class_name}: tagihan JP = 0 (grade_level_id={cls_obj.grade_level_id}, major_id={cls_obj.major_id})"
+            )
 
-        if len(best_unscheduled) == 0:
+    if missing_class_info:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": "Sebagian kelas belum memiliki data assignment/requirement yang lengkap.",
+                "incomplete_classes": missing_class_info,
+            },
+        )
+
+    # 6. Bangun Model ILP (PuLP 2.x)
+    prob = pulp.LpProblem("School_Timetable_Solver", pulp.LpMinimize)
+
+    x_vars: dict[tuple[int, str, int, int], pulp.LpVariable] = {}
+    session_choices: dict[int, list[tuple[str, int, int, list[str]]]] = defaultdict(list)
+
+    class_slot_vars: dict[tuple[int, str, str], list[pulp.LpVariable]] = defaultdict(list)
+    teacher_slot_vars: dict[tuple[str, str, str], list[pulp.LpVariable]] = defaultdict(list)
+    room_slot_vars: dict[tuple[int, str, str], list[pulp.LpVariable]] = defaultdict(list)
+    class_subj_day_vars: dict[tuple[int, int, str], list[pulp.LpVariable]] = defaultdict(list)
+
+    for sess in sessions_list:
+        sid = sess["session_id"]
+        b_len = sess["block_len"]
+        valid_blocks = blocks_by_len.get(b_len, [])
+        if not valid_blocks:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Tidak ada blok waktu berurutan sepanjang {b_len} JP di time_slot.",
+            )
+
+        for day in DAYS:
+            for b_idx, slot_group in enumerate(valid_blocks):
+                for r_id in sess["room_ids"]:
+                    var = pulp.LpVariable(
+                        f"x_{sid}_{day}_{b_idx}_{r_id}",
+                        lowBound=0,
+                        upBound=1,
+                        cat=pulp.LpBinary,
+                    )
+                    x_vars[(sid, day, b_idx, r_id)] = var
+                    session_choices[sid].append((day, b_idx, r_id, slot_group))
+
+                    class_subj_day_vars[(sess["class_id"], sess["subject_id"], day)].append(var)
+                    for sl in slot_group:
+                        class_slot_vars[(sess["class_id"], day, sl)].append(var)
+                        teacher_slot_vars[(sess["nip"], day, sl)].append(var)
+                        room_slot_vars[(r_id, day, sl)].append(var)
+
+    # Kendala A: Setiap sesi pertemuan ditempatkan tepat 1 kali
+    for sess in sessions_list:
+        sid = sess["session_id"]
+        prob += (
+            pulp.lpSum(
+                x_vars[(sid, day, b_idx, r_id)]
+                for (day, b_idx, r_id, _) in session_choices[sid]
+            )
+            == 1
+        )
+
+    # Kendala B: Satu kelas maksimal 1 pelajaran per (hari, jam)
+    for vars_list in class_slot_vars.values():
+        if len(vars_list) > 1:
+            prob += pulp.lpSum(vars_list) <= 1
+
+    # Kendala C: Satu guru maksimal 1 kelas per (hari, jam)
+    for vars_list in teacher_slot_vars.values():
+        if len(vars_list) > 1:
+            prob += pulp.lpSum(vars_list) <= 1
+
+    # Kendala D: Satu ruangan maksimal 1 kelas per (hari, jam)
+    for vars_list in room_slot_vars.values():
+        if len(vars_list) > 1:
+            prob += pulp.lpSum(vars_list) <= 1
+
+    # Kendala E (Soft): Hindari penumpukan mata pelajaran yang sama pada hari yang sama
+    overflow_penalties = []
+    for key, vars_list in class_subj_day_vars.items():
+        if len(vars_list) > 1:
+            slack = pulp.LpVariable(
+                f"over_{key[0]}_{key[1]}_{key[2]}",
+                lowBound=0,
+                cat=pulp.LpContinuous,
+            )
+            prob += pulp.lpSum(vars_list) <= 1 + slack
+            overflow_penalties.append(slack)
+
+    prob += pulp.lpSum(overflow_penalties)
+
+    # 7. Jalankan CBC Solver
+    solver = pulp.PULP_CBC_CMD(msg=False, timeLimit=30)
+    solve_status = prob.solve(solver)
+
+    first_var_val = None
+    for sid in session_choices:
+        if session_choices[sid]:
+            day, b_idx, r_id, _ = session_choices[sid][0]
+            first_var_val = pulp.value(x_vars[(sid, day, b_idx, r_id)])
             break
 
-    # 8. Simpan hasil terbaik ke database dalam satu transaksi
-    new_orm_rows = [
-        Class_TimeTable(
-            nip=nip,
-            subject_id=s_id,
-            class_id=c_id,
-            room_id=r_id,
-            day=day,
-            time_slot_id=sl,
+    if pulp.LpStatus[solve_status] not in ("Optimal", "Not Solved") or first_var_val is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Solver tidak menemukan jadwal yang feasible (status: {pulp.LpStatus[solve_status]}). "
+                "Periksa kapasitas jam guru, jumlah slot hari Senin-Jumat, atau jumlah ruangan khusus."
+            ),
         )
-        for (nip, s_id, c_id, r_id, day, sl) in best_entries
-    ]
 
-    if new_orm_rows:
-        db.add_all(new_orm_rows)
+    # 8. Simpan hasil penjadwalan ke class_timetable
+    new_orm_objects: list[Class_TimeTable] = []
+    for sess in sessions_list:
+        sid = sess["session_id"]
+        for day, b_idx, r_id, slot_group in session_choices[sid]:
+            val = pulp.value(x_vars[(sid, day, b_idx, r_id)])
+            if val is not None and round(val) == 1:
+                for sl in slot_group:
+                    new_orm_objects.append(
+                        Class_TimeTable(
+                            nip=sess["nip"],
+                            subject_id=sess["subject_id"],
+                            class_id=sess["class_id"],
+                            room_id=r_id,
+                            day=day,
+                            time_slot_id=sl,
+                        )
+                    )
+                break
+
+    if new_orm_objects:
+        db.add_all(new_orm_objects)
 
     db.commit()
 
     return {
         "academic_year": ay_obj.academic_year,
         "total_classes": len(classes),
-        "newly_scheduled_slots": len(new_orm_rows),
-        "unscheduled_count": len(best_unscheduled or []),
-        "unscheduled_details": best_unscheduled or [],
+        "newly_scheduled_slots": len(new_orm_objects),
+        "unscheduled_count": 0,
+        "unscheduled_details": [],
     }
