@@ -445,7 +445,7 @@ def auto_generate_timetable(
             detail="Belum ada data teacher_assignment.",
         )
 
-    # 3. Bersihkan jadwal lama jika overwrite_existing=True
+
     if overwrite_existing:
         db.query(Class_TimeTable).delete(synchronize_session=False)
         db.flush()
@@ -501,7 +501,7 @@ def auto_generate_timetable(
         for r in req_rows
     }
 
-    # 5. Susun daftar sesi pertemuan per kelas dan validasi kelengkapan data
+
     assignments_by_class: dict[int, list[Teacher_assignment]] = defaultdict(list)
     for ta in assignments:
         assignments_by_class[int(ta.class_id)].append(ta)
@@ -570,7 +570,7 @@ def auto_generate_timetable(
             },
         )
 
-    # 6. Bangun Model ILP (PuLP 2.x)
+  
     prob = pulp.LpProblem("School_Timetable_Solver", pulp.LpMinimize)
 
     x_vars: dict[tuple[int, str, int, int], pulp.LpVariable] = {}
@@ -609,7 +609,7 @@ def auto_generate_timetable(
                         teacher_slot_vars[(sess["nip"], day, sl)].append(var)
                         room_slot_vars[(r_id, day, sl)].append(var)
 
-    # Kendala A: Setiap sesi pertemuan ditempatkan tepat 1 kali
+
     for sess in sessions_list:
         sid = sess["session_id"]
         prob += (
@@ -620,22 +620,21 @@ def auto_generate_timetable(
             == 1
         )
 
-    # Kendala B: Satu kelas maksimal 1 pelajaran per (hari, jam)
+
     for vars_list in class_slot_vars.values():
         if len(vars_list) > 1:
             prob += pulp.lpSum(vars_list) <= 1
 
-    # Kendala C: Satu guru maksimal 1 kelas per (hari, jam)
+
     for vars_list in teacher_slot_vars.values():
         if len(vars_list) > 1:
             prob += pulp.lpSum(vars_list) <= 1
 
-    # Kendala D: Satu ruangan maksimal 1 kelas per (hari, jam)
     for vars_list in room_slot_vars.values():
         if len(vars_list) > 1:
             prob += pulp.lpSum(vars_list) <= 1
 
-    # Kendala E (Soft): Hindari penumpukan mata pelajaran yang sama pada hari yang sama
+
     overflow_penalties = []
     for key, vars_list in class_subj_day_vars.items():
         if len(vars_list) > 1:
@@ -649,7 +648,7 @@ def auto_generate_timetable(
 
     prob += pulp.lpSum(overflow_penalties)
 
-    # 7. Jalankan CBC Solver
+  
     solver = pulp.PULP_CBC_CMD(msg=False, timeLimit=30)
     solve_status = prob.solve(solver)
 
@@ -669,7 +668,7 @@ def auto_generate_timetable(
             ),
         )
 
-    # 8. Simpan hasil penjadwalan ke class_timetable
+
     new_orm_objects: list[Class_TimeTable] = []
     for sess in sessions_list:
         sid = sess["session_id"]
