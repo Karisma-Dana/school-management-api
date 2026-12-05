@@ -11,10 +11,34 @@ from app.services import *
 from datetime import date
 
 
+MIN_CLASSES_PER_MAJOR = 3
+
 router = APIRouter(prefix="/admin", tags=["admin_session"])
 
 
 CURRICULUM_ID = 1 #kurikulum merdeka
+
+
+@router.post("/me/classes/run-enrolment", status_code=status.HTTP_200_OK)
+def trigger_annual_enrolment(
+    prev_academic_year_id: int = Query(..., description="ID tahun ajaran sebelumnya"),
+    target_academic_year_id: int = Query(..., description="ID tahun ajaran target/baru"),
+    entry_year: int = Query(..., description="Tahun angkatan siswa baru kelas 10"),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+
+    capacity_data = calculate_school_admission_capacity(
+        db=db,
+        min_classes_per_major=MIN_CLASSES_PER_MAJOR,
+    )
+    return run_annual_enrolment_and_promotion(
+        db=db,
+        prev_academic_year_id=prev_academic_year_id,
+        target_academic_year_id=target_academic_year_id,
+        entry_year=entry_year,
+        # ============================================
+    )
 
 @router.patch("/me/student/{nis}/update", status_code=status.HTTP_200_OK)
 def update_student(
@@ -103,6 +127,8 @@ def soft_delete_student(
             detail=f"Database integrity error: {str(e)}"
         )
 
+
+
 @router.delete("/me/teacher/{nip}/delete", status_code=status.HTTP_200_OK)
 def soft_delete_teacher(
     nip: str,
@@ -176,32 +202,67 @@ def get_all_rooms(
 ]
 
 
+
 @router.post("/me/student/register", status_code=status.HTTP_200_OK)
 def student_register(
     payload: StudentRegister,
     db:Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ):
-
-
     # range registration student
     month = date.today().month
-
-
-    if month < 4 and month > 5:
+    if month not in [4, 5]:  # April
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="student registration only open on april and may, come back letter"
         )
+
+
     now_year = datetime.now().year
-    # check if student allready exists
     check = (db.query(Student).filter(Student.student_name == payload.name, Student.entry_year == now_year)).scalar()
     if check:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="data allready register in this year"
         )
-    
+
+
+ #==========check if quota for major is full or not=========================
+    capacity_data = calculate_school_admission_capacity(
+        db=db,
+        min_classes_per_major=MIN_CLASSES_PER_MAJOR,
+    )
+    major_quota = next(
+        (m for m in capacity_data["quota_by_major"] if m["major_id"] == payload.major_id),
+        None,
+    )
+    if not major_quota:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Major not found.",
+        )
+
+    max_quota = major_quota["max_classes_grade_10"] * major_quota["students_per_class"]
+    registered_count = (
+        db.query(func.count(Student.nis))
+        .filter(
+            Student.entry_year == now_year,
+            Student.major_id == payload.major_id,
+            Student.deleted_at.is_(None),
+        )
+        .scalar()
+        or 0
+    )
+    available_students = max_quota - registered_count
+
+    if available_students <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Quota for {major_quota['major_name']} is already full ({registered_count}/{max_quota}).",
+        )
+
+     #==========check if quota for major is full or not END ==================
+
     
     new_nis = CreateNis(now_year, payload.major_id, db)
     new_student = Student(nis=new_nis,
@@ -423,10 +484,6 @@ def get_dashbord_info(
         .all()
     )
         
-        
-        
-    
-    
     return {
         "total_student": total_student,
         "total_class": total_class,
@@ -488,9 +545,6 @@ def get_dropdown(
     )
     
     #get jurusan kelas(grade) total siswa total kelas 
-    
-    
-    
     
     return {
         "major": [

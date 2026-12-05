@@ -52,18 +52,23 @@ def CreateNip(db: session = Depends(get_db)) -> str:
         next_urutan = 1
 
     return f"{prefix}{next_urutan:04d}"
-    
 
+
+
+
+
+    
 def _resolve_required_room_type(subject: Subject) -> int:
     """
-    Menentukan room_type_id yang dibutuhkan mata pelajaran:
-    1 = Ruang Kelas Reguler, 2 = Lab Fisika, 3 = Lab Biologi,
-    4 = Lab Kimia, 5 = Lab Komputer, 6 = Lab Bahasa, 7 = Lapangan Olahraga.
+    Menentukan room_type_id eksklusif yang menjadi pembatas (bottleneck) jadwal & kapasitas:
+    1 = Ruang Reguler / Area Bersama Non-Bottleneck (termasuk PJOK/Lapangan),
+    2 = Lab Fisika, 3 = Lab Biologi, 4 = Lab Kimia, 5 = Lab Komputer.
     """
     explicit_rt = getattr(subject, "required_room_type_id", None)
     if explicit_rt is not None:
         return int(explicit_rt)
 
+    # Semua mapel Teori menggunakan ruang kelas reguler
     if subject.subject_type_id == 1:
         return 1
 
@@ -76,11 +81,9 @@ def _resolve_required_room_type(subject: Subject) -> int:
         return 4
     if "komputer" in name or "informatika" in name or "tik" in name:
         return 5
-    if "bahasa" in name or "sastra" in name:
-        return 6
-    if "jasmani" in name or "olahraga" in name or "pjok" in name:
-        return 7
 
+    # Praktikum non-lab seperti PJOK memakai area bersama yang muat banyak kelas sekaligus,
+    # sehingga tidak dihitung sebagai bottleneck ruang eksklusif.
     return 1
 
 
@@ -190,7 +193,6 @@ def _check_teacher_allocation_max_flow(
 
     return True, allocation_plan
 
-
 def calculate_school_admission_capacity(
     db: Session,
     curriculum_id: int = 1,
@@ -225,13 +227,14 @@ def calculate_school_admission_capacity(
         school_days_per_week * active_slots_per_day * lab_utilization_buffer
     )
 
-    # 3. Agregasi jumlah ruangan & kapasitas minimum per room_type_id
+    # 3. Agregasi jumlah ruangan aktif & kapasitas minimum per room_type_id
     room_stats = (
         db.query(
             ClassRoom.room_type_id,
             func.count(ClassRoom.room_id).label("room_count"),
             func.min(ClassRoom.capacity).label("min_capacity"),
         )
+        .filter(ClassRoom.deleted_at.is_(None))
         .group_by(ClassRoom.room_type_id)
         .all()
     )
@@ -239,7 +242,7 @@ def calculate_school_admission_capacity(
     room_min_cap_by_type = {int(r.room_type_id): int(r.min_capacity) for r in room_stats}
 
     total_regular_rooms = room_counts_by_type.get(1, 0)
-    regular_room_cap = room_min_cap_by_type.get(1, 36)
+    regular_room_cap = room_min_cap_by_type.get(1, 25)
     max_total_classes_grade_10 = total_regular_rooms // 3
 
     # 4. Ambil Data Guru Aktif (deleted_at IS NULL) & Spesialisasi Mapelnya
@@ -248,10 +251,12 @@ def calculate_school_admission_capacity(
         .filter(Teacher.deleted_at.is_(None))
         .all()
     )
-    teacher_max_hours = {
-        t.nip: int(getattr(t, "max_weekly_hours", default_teacher_max_hours))
-        for t in teachers
-    }
+    teacher_max_hours: dict[str, int] = {}
+    for t in teachers:
+        raw_hours = getattr(t, "max_weekly_hours", None)
+        teacher_max_hours[t.nip] = (
+            int(raw_hours) if raw_hours is not None else default_teacher_max_hours
+        )
 
     spec_rows = (
         db.query(Subject_specialization)
