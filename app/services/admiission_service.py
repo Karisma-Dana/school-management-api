@@ -55,9 +55,6 @@ def CreateNip(db: session = Depends(get_db)) -> str:
 
 
 
-
-
-    
 def _resolve_required_room_type(subject: Subject) -> int:
     """
     Menentukan room_type_id eksklusif yang menjadi pembatas (bottleneck) jadwal & kapasitas:

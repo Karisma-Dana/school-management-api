@@ -19,6 +19,27 @@ router = APIRouter(prefix="/admin", tags=["admin_session"])
 CURRICULUM_ID = 1 #kurikulum merdeka
 
 
+@router.post("/timetables/auto-generate", status_code=status.HTTP_201_CREATED)
+def generate_class_timetables(
+    academic_year_id: int | None = Query(
+        default=None,
+        description="Opsional. Kosongkan untuk otomatis memakai tahun ajaran aktif saat ini.",
+    ),
+    curriculum_id: int = Query(default=1),
+    overwrite_existing: bool = Query(
+        default=False,
+        description="Set True untuk menghapus jadwal lama pada tahun ajaran target dan menyusun ulang.",
+    ),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    return auto_generate_timetable(
+        db=db,
+        academic_year_id=academic_year_id,
+        curriculum_id=curriculum_id,
+        overwrite_existing=overwrite_existing,
+    )
+
 @router.post("/me/classes/run-enrolment", status_code=status.HTTP_200_OK)
 def trigger_annual_enrolment(
     prev_academic_year_id: int = Query(..., description="ID tahun ajaran sebelumnya"),
@@ -39,6 +60,19 @@ def trigger_annual_enrolment(
         entry_year=entry_year,
         # ============================================
     )
+
+
+@router.post("/me/classes/run-auto-teacher-assignment", status_code=status.HTTP_200_OK)
+def trigger_auto_teacher_assignment(
+    academic_year_id: int = Query(..., description="ID tahun ajaran target/baru"),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    return auto_map_teacher_assignments(
+        db=db,
+        academic_year_id=academic_year_id,
+    )
+
 
 @router.patch("/me/student/{nis}/update", status_code=status.HTTP_200_OK)
 def update_student(
@@ -425,8 +459,12 @@ def get_dashbord_info(
         )
         .scalar()
     )
-    
-    curriculum_name = db.query(Curriculum.curriculum_name).filter(Curriculum.curriculum_id == CURRICULUM_ID).scalar()
+    curriculum_name = (
+        db.query(Curriculum.curriculum_name)
+        .order_by(Curriculum.curriculum_id.desc())
+        .limit(1)
+        .scalar()
+    )
     rooms_by_type = (
         db.query(
             Room_type.room_type.label("room_type"),
@@ -489,6 +527,7 @@ def get_dashbord_info(
         "total_class": total_class,
         "total_teacher": total_teacher,
         "total_rooms": total_rooms,
+        "curriculum_name": curriculum_name,
         "student_per_year":[{
             "entry_year": s.entry_year,
             "total_student": int(s.total),
