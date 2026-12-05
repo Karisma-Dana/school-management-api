@@ -22,12 +22,12 @@ CURRICULUM_ID = 1 #kurikulum merdeka
 @router.post("/timetables/auto-generate", status_code=status.HTTP_201_CREATED)
 def generate_class_timetables(
     academic_year_id: int | None = Query(
-        default=None,
+        default=get_current_academic_year(),
         description="Opsional. Kosongkan untuk otomatis memakai tahun ajaran aktif saat ini.",
     ),
     curriculum_id: int = Query(default=1),
     overwrite_existing: bool = Query(
-        default=False,
+        default=True,
         description="Set True untuk menghapus jadwal lama pada tahun ajaran target dan menyusun ulang.",
     ),
     db: Session = Depends(get_db),
@@ -49,10 +49,6 @@ def trigger_annual_enrolment(
     current_admin: User = Depends(require_admin),
 ):
 
-    capacity_data = calculate_school_admission_capacity(
-        db=db,
-        min_classes_per_major=MIN_CLASSES_PER_MAJOR,
-    )
     return run_annual_enrolment_and_promotion(
         db=db,
         prev_academic_year_id=prev_academic_year_id,
@@ -60,7 +56,6 @@ def trigger_annual_enrolment(
         entry_year=entry_year,
         # ============================================
     )
-
 
 @router.post("/me/classes/run-auto-teacher-assignment", status_code=status.HTTP_200_OK)
 def trigger_auto_teacher_assignment(
@@ -72,7 +67,6 @@ def trigger_auto_teacher_assignment(
         db=db,
         academic_year_id=academic_year_id,
     )
-
 
 @router.patch("/me/student/{nis}/update", status_code=status.HTTP_200_OK)
 def update_student(
@@ -134,8 +128,65 @@ def update_student(
         "pob": student.pob,
     }
 
-
+@router.patch("/me/teacher/{nip}/update", status_code=status.HTTP_200_OK)
+def update_teacher(
+    nip: str,
+    payload: TeacherUpdate,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
     
+    teacher = (
+        db.query(Teacher)
+        .filter(Teacher.nip == nip, Teacher.deleted_at.is_(None))
+        .first()
+    )
+    if not teacher:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="teacher not found",
+        )
+
+    update_data = {
+        k: v
+        for k, v in payload.model_dump(exclude_unset=True).items()
+        if v is not None
+    }
+    if not update_data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="no data to update",
+        )
+
+    for field, value in update_data.items():
+        if hasattr(value, "value"):
+            value = value.value
+        setattr(teacher, field, value)
+
+    try:
+        db.commit()
+        db.refresh(teacher)
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Database integrity error: {str(e)}",
+        )
+
+    # 5. Kembalikan data terbaru secara eksplisit
+    return {
+        "nip": teacher.nip,
+        "teacher_name": teacher.teacher_name,
+        "phone_num": teacher.phone_num,
+        "email": teacher.email,
+        "sex": teacher.sex,
+        "faith": teacher.faith,
+        "address": teacher.address,
+        "dob": teacher.dob,
+        "pob": teacher.pob,
+        "max_weekly_hours": getattr(teacher, "max_weekly_hours", None),
+        "profile_pic": teacher.profile_pic,
+    }
 
 @router.delete("/me/student/{nis}/delete", status_code=status.HTTP_200_OK)
 def soft_delete_student(
@@ -162,7 +213,6 @@ def soft_delete_student(
         )
 
 
-
 @router.delete("/me/teacher/{nip}/delete", status_code=status.HTTP_200_OK)
 def soft_delete_teacher(
     nip: str,
@@ -186,55 +236,6 @@ def soft_delete_teacher(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Database integrity error: {str(e)}"
         )
-
-
-@router.get("/me/teachers", status_code=status.HTTP_200_OK)
-def get_all_teachers(
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(require_admin),
-):
-    teachers = db.query(Teacher).filter(Teacher.deleted_at.is_(None)).all()
-    return teachers
-
-
-
-@router.get("/me/students", status_code=status.HTTP_200_OK)
-def get_all_students(
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(require_admin),
-):
-    students = db.query(Student).filter(Student.deleted_at.is_(None)).all()
-    return students
-
-
-
-@router.get("/me/rooms", status_code=status.HTTP_200_OK)
-def get_all_rooms(
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(require_admin),
-):
-    rooms = (
-        db.query(
-            ClassRoom,
-            Room_type.room_type.label("room_type_name")
-        )
-        .select_from(ClassRoom)
-        .join(Room_type, ClassRoom.room_type_id == Room_type.room_type_id)
-        .all()
-    )
-
-    return [
-    {
-        "room_id": room.room_id,
-        "room_name": room.room_name,
-        "room_type": room_type_name,  # Nama tipe ruangan hasil join
-        "capacity": room.capacity,
-        "building": room.building,
-        "floor": room.floor,
-    }
-    for room, room_type_name in rooms
-]
-
 
 
 @router.post("/me/student/register", status_code=status.HTTP_200_OK)
@@ -315,8 +316,6 @@ def student_register(
     db.commit()
     db.refresh(new_student)
    
-   
-   
 
 @router.post("/me/teacher/register", status_code=status.HTTP_201_CREATED)
 def teacher_register(
@@ -391,6 +390,70 @@ def teacher_register(
         "specializations": list(requested_ids),
     }
 
+
+@router.get("/me/teachers", status_code=status.HTTP_200_OK)
+def get_all_teachers(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    teachers = db.query(Teacher).filter(Teacher.deleted_at.is_(None)).all()
+    return teachers
+
+
+@router.get("/me/students", status_code=status.HTTP_200_OK)
+def get_all_students(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    students = db.query(Student).filter(Student.deleted_at.is_(None)).all()
+    return students
+
+
+@router.get("/me/rooms", status_code=status.HTTP_200_OK)
+def get_all_rooms(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    rooms = (
+        db.query(
+            ClassRoom,
+            Room_type.room_type.label("room_type_name")
+        )
+        .select_from(ClassRoom)
+        .join(Room_type, ClassRoom.room_type_id == Room_type.room_type_id)
+        .all()
+    )
+
+    return [
+    {
+        "room_id": room.room_id,
+        "room_name": room.room_name,
+        "room_type": room_type_name,  
+        "capacity": room.capacity,
+        "building": room.building,
+        "floor": room.floor,
+    }
+    for room, room_type_name in rooms
+]
+
+
+@router.get("/me/student/no_enroll", status_code=status.HTTP_200_OK)
+def get_student_news(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    return ( db.query(Student)
+            .outerjoin(Class_enrol, Student.nis == Class_enrol.nis)
+            .filter(
+                Student.entry_year == datetime.now(SCHOOL_TZ).year,
+                Student.deleted_at.is_(None),
+                Class_enrol.nis.is_(None),
+            )
+            .order_by(Student.nis.asc())
+            .all()
+    ) 
+
+
 @router.get("/capacity")
 def get_admission_capacity(
     min_classes_per_major: int = Query(0, ge=0, description="Minimal kelas wajib dibuka per jurusan"),
@@ -401,7 +464,6 @@ def get_admission_capacity(
         db=db,
         min_classes_per_major=min_classes_per_major,
     )
-
 
 
 @router.get("/me/dashbord", status_code=status.HTTP_200_OK)
@@ -551,9 +613,11 @@ def get_dashbord_info(
         ]
         
     }
-    
-      
-@router.get("/me/dropdown", response_model=GetDropdown ,status_code=status.HTTP_200_OK)
+
+
+
+
+@router.get("/me/dropdown" ,status_code=status.HTTP_200_OK)
 def get_dropdown(
     db: Session = Depends(get_db), 
     current_user: User = Depends(require_admin)
@@ -582,7 +646,29 @@ def get_dropdown(
         .order_by(Room_type.room_type_id.asc())
         .all()
     )
-    
+
+    academic_year = (
+        db.query(
+            Academic_year.academic_year_id,
+            Academic_year.academic_year,
+        )
+        .order_by(Academic_year.academic_year_id)
+        .all()
+    )
+
+    classes = (
+        db.query(School_class.class_id, School_class.class_name)
+        .join(
+            Academic_year,
+            School_class.academic_year_id == Academic_year.academic_year_id,
+        )
+        .filter(Academic_year.academic_year == get_current_academic_year())
+        .order_by(School_class.class_id.asc())
+        .all()
+    )
+
+
+
     #get jurusan kelas(grade) total siswa total kelas 
     
     return {
@@ -604,11 +690,164 @@ def get_dropdown(
                 "name": r.room_type
             }for r in rooms_type
         ],
+        "academic_year": [{
+                "year": a.academic_year_id,
+                "year": a.academic_year,
+            }for a in academic_year
+            
+        ],
+        "list_class_id": [
+            {
+                "class_id": c.class_id,
+                "class_name": c.class_name,
+            } for c in classes
+        ],
+
         "faith": [f.value for f in Faith],
         "sex": [s.value for s in Sex]
     }
+
+@router.get("/me/class-detail/{class_id}", response_model=ClassDetailOut)
+def get_class_info(
+    class_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    return get_class_detail(db, class_id)
     
+
     
+@router.post("/me/add/rooms", response_model=RoomResponse, status_code=status.HTTP_201_CREATED)
+def create_room(
+    payload: RoomCreate,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    # 1. Validasi room_type_id wajib terdaftar
+    room_type = (
+        db.query(Room_type)
+        .filter(Room_type.room_type_id == payload.room_type_id)
+        .first()
+    )
+    if not room_type:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"room_type_id {payload.room_type_id} tidak ditemukan.",
+        )
+
+    existing_query = db.query(ClassRoom).filter(
+        ClassRoom.room_name == payload.room_name.strip()
+    )
+    if hasattr(ClassRoom, "deleted_at"):
+        existing_query = existing_query.filter(ClassRoom.deleted_at.is_(None))
+
+    if existing_query.first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Ruangan dengan nama '{payload.room_name}' sudah terdaftar.",
+        )
+
+    new_room = ClassRoom(
+        room_name=payload.room_name.strip(),
+        room_type_id=payload.room_type_id,
+        capacity=payload.capacity,
+        building=payload.building.strip() if payload.building else None,
+        floor=payload.floor,
+    )
+
+    try:
+        db.add(new_room)
+        db.commit()
+        db.refresh(new_room)
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Database integrity error: {str(e)}",
+        )
+
+    return new_room
+
+
+@router.patch("/me/rooms/{room_id}/update", response_model=RoomResponse, status_code=status.HTTP_200_OK)
+def update_room(
+    room_id: int,
+    payload: RoomUpdate,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    # 1. Cari ruangan aktif berdasarkan room_id
+    room_query = db.query(ClassRoom).filter(ClassRoom.room_id == room_id)
+    if hasattr(ClassRoom, "deleted_at"):
+        room_query = room_query.filter(ClassRoom.deleted_at.is_(None))
+
+    room = room_query.first()
+    if not room:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="room not found",
+        )
+
+    # 2. Ambil hanya field yang dikirim & tidak None
+    update_data = {
+        k: v
+        for k, v in payload.model_dump(exclude_unset=True).items()
+        if v is not None
+    }
+    if not update_data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="no data to update",
+        )
+
+    # 3. Jika room_type_id diubah, pastikan ID baru valid
+    if "room_type_id" in update_data:
+        rt = (
+            db.query(Room_type)
+            .filter(Room_type.room_type_id == update_data["room_type_id"])
+            .first()
+        )
+        if not rt:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"room_type_id {update_data['room_type_id']} tidak ditemukan.",
+            )
+
+    # 4. Jika room_name diubah, cek duplikasi dengan ruangan lain
+    if "room_name" in update_data:
+        clean_name = update_data["room_name"].strip()
+        dup_query = db.query(ClassRoom).filter(
+            ClassRoom.room_name == clean_name,
+            ClassRoom.room_id != room_id,
+        )
+        if hasattr(ClassRoom, "deleted_at"):
+            dup_query = dup_query.filter(ClassRoom.deleted_at.is_(None))
+
+        if dup_query.first():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Ruangan dengan nama '{clean_name}' sudah digunakan.",
+            )
+        update_data["room_name"] = clean_name
+
+    if "building" in update_data and isinstance(update_data["building"], str):
+        update_data["building"] = update_data["building"].strip()
+
+    # 5. Terapkan perubahan
+    for field, value in update_data.items():
+        setattr(room, field, value)
+
+    try:
+        db.commit()
+        db.refresh(room)
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Database integrity error: {str(e)}",
+        )
+
+    return room   
     
     
 

@@ -4,15 +4,24 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 
+
+
+MAX_IPA_CLASS = 4
+MAX_IPS_CLASS = 3
+MAX_BAHASA_CLASS = 3
+
+
+
+
 def run_annual_enrolment_and_promotion(
     db: Session,
     prev_academic_year_id: int | None,
     target_academic_year_id: int,
     entry_year: int,
     capacity: int = 25,
-    max_classes_ipa: int = 4,
-    max_classes_ips: int = 3,
-    max_classes_bhs: int = 3,
+    max_classes_ipa: int = MAX_IPA_CLASS,
+    max_classes_ips: int = MAX_IPS_CLASS,
+    max_classes_bhs: int = MAX_BAHASA_CLASS,
 ) -> dict:
     """
     Menjalankan proses kenaikan kelas (SP 1) dan penempatan siswa baru kelas 10

@@ -48,14 +48,12 @@ def student_dashboard(
     )
 
     academic_info = get_grade_and_semester(student.entry_year)
-    student_class = get_current_class(db, student.nis, academic_info["grade"])
+    student_class = get_current_class(db, student.nis, academic_info["grade"]) 
     attendance_percentage = get_attendance_percentage(db, student.nis)
     schedules=get_student_schdules(db, student_class.class_id if student_class else [])
 
     report_summary = get_report_summary(db, student.nis)
     
-    
-
     student_info = StudentInfo(
         nis=student.nis,
         name=student.name,

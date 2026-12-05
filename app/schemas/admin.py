@@ -1,5 +1,5 @@
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from datetime import date
 from app.models.people import Sex, Faith
 
@@ -32,7 +32,6 @@ class TeacherRegister(BaseModel):
 class StudentUpdate(BaseModel):
     student_name: str | None = None
     phone_num: str | None = None
-    major_id: int | None = None
     sex: Sex | None = None
     faith: Faith | None = None
     address: str | None = None
@@ -41,16 +40,15 @@ class StudentUpdate(BaseModel):
 
 
 class TeacherUpdate(BaseModel):
-    name: str | None = None
-    phone_number: str | None = None
+    teacher_name: str |None = None
+    email: str | None = None
+    phone_num: str | None = None
     email: str | None = None
     sex: Sex | None = None
     faith: Faith | None = None
     address: str | None = None
     dob: date | None = None
     pob: str | None = None
-    spesialization: list[int] | None = Field(None, description="List of specialization IDs for the teacher")
-    
     
 
 class DropdownItem(BaseModel):
@@ -63,3 +61,34 @@ class GetDropdown(BaseModel):
     room_type: list[DropdownItem]
     faith: list[str]
     sex: list[str]
+
+
+
+
+
+
+class RoomCreate(BaseModel):
+    room_name: str = Field(..., min_length=1, max_length=100)
+    room_type_id: int = Field(..., gt=0)
+    capacity: int = Field(..., ge=1, le=500)
+    building: str | None = Field(default=None, max_length=50)
+    floor: int | None = Field(default=None, ge=0, le=50)
+
+
+class RoomUpdate(BaseModel):
+    room_name: str | None = Field(default=None, min_length=1, max_length=100)
+    room_type_id: int | None = Field(default=None, gt=0)
+    capacity: int | None = Field(default=None, ge=1, le=500)
+    building: str | None = Field(default=None, max_length=50)
+    floor: int | None = Field(default=None, ge=0, le=50)
+
+
+class RoomResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    room_id: int
+    room_name: str
+    room_type_id: int
+    capacity: int
+    building: str | None = None
+    floor: int | None = None
