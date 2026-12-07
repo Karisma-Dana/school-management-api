@@ -431,7 +431,7 @@ def auto_generate_timetable(
             detail="Belum ada kelas pada tahun ajaran ini.",
         )
 
-    class_map = {int(c.class_id): c for c in classes}
+    class_map = {int(c.class_id): c for c in classes} # isinya list cclass_id
     class_ids = list(class_map.keys())
 
     assignments = (

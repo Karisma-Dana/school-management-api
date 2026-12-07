@@ -850,6 +850,33 @@ def update_room(
     return room   
     
     
+@router.patch("/me/rooms/{room_id}/delete", status_code=status.HTTP_200_OK)
+def delete_room(
+    room_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+
+    #check if room exists
+    room = db.query(ClassRoom).filter(ClassRoom.room_id == room_id).one()
+    if not room:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="room not found"
+        )
+
+    room.deleted_at = datetime.now(SCHOOL_TZ)
+
+    try :
+        db.commit()
+        db.refresh(room)
+    except IntegrityError as e:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Database integrity error: {str(e)}"
+            )
+    
 
     
     
