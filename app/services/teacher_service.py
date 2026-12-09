@@ -166,6 +166,12 @@ def get_class_subject_scores(
             detail="you not belongs to this subject or class"
         )
 
+    latest_cur_id = (
+        db.query(func.max(Subject_requirement.curriculum_id))
+        .filter(Subject_requirement.subject_id == subject_id)
+        .scalar()
+    )
+
     rows= (
         db.query(
             Student.nis.label("nis"),
@@ -185,6 +191,7 @@ def get_class_subject_scores(
                 Subject_requirement.subject_id == subject_id,
                 Subject_requirement.grade_level_id == School_class.grade_level_id,
                 Subject_requirement.major_id == School_class.major_id,
+                Subject_requirement.curriculum_id == latest_cur_id,
             )
         )
         .join(
@@ -196,6 +203,14 @@ def get_class_subject_scores(
                 Score.semester == semester,
             )
         )
+        .filter(
+            Class_enrol.class_id == class_id,
+            Student.deleted_at.is_(None),
+        )
+        .order_by(Student.student_name.asc(), Student.nis.asc())
+        .all()
+
+
     )
 
     return [

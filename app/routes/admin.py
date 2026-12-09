@@ -244,40 +244,58 @@ def student_register(
     db:Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ):
+
+    now_year = datetime.now().year
     # range registration student
     month = date.today().month
-    if month not in [4, 5]:  # April
+    if month not in [4, 12]:  # April
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="student registration only open on april and may, come back letter"
         )
 
+    #check if generate class allready done, it cant register again 
+    check_academic_slot = f'{now_year}/{now_year + 1}'
 
-    now_year = datetime.now().year
-    check = (db.query(Student).filter(Student.student_name == payload.name, Student.entry_year == now_year)).scalar()
+    clas_exists = (db.query(School_class).join(Academic_year, School_class.academic_year_id == Academic_year.academic_year_id).filter(Academic_year.academic_year == check_academic_slot).first())
+    if clas_exists:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="class allready generated for now academic_year"
+        )
+
+    
+    check = (
+        db.query(Student)
+        .filter(
+            Student.student_name == payload.name,
+            Student.entry_year == now_year,
+            Student.deleted_at.is_(None),
+        )
+        .first()
+    )
     if check:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="data allready register in this year"
+            detail="data allready register in this year",
         )
-
 
  #==========check if quota for major is full or not=========================
-    capacity_data = calculate_school_admission_capacity(
-        db=db,
-        min_classes_per_major=MIN_CLASSES_PER_MAJOR,
-    )
-    major_quota = next(
-        (m for m in capacity_data["quota_by_major"] if m["major_id"] == payload.major_id),
-        None,
-    )
-    if not major_quota:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Major not found.",
-        )
+    # capacity_data = calculate_school_admission_capacity(
+    #     db=db,
+    #     min_classes_per_major=MIN_CLASSES_PER_MAJOR,
+    # )
+    # major_quota = next(
+    #     (m for m in capacity_data["quota_by_major"] if m["major_id"] == payload.major_id),
+    #     None,
+    # )
+    # if not major_quota:
+    #     raise HTTPException(
+    #         status_code=status.HTTP_404_NOT_FOUND,
+    #         detail="Major not found.",
+    #     )
 
-    max_quota = major_quota["max_classes_grade_10"] * major_quota["students_per_class"]
+    # max_quota = major_quota["max_classes_grade_10"] * major_quota["students_per_class"]
     registered_count = (
         db.query(func.count(Student.nis))
         .filter(
@@ -288,12 +306,18 @@ def student_register(
         .scalar()
         or 0
     )
+
+    if payload.major_id == 1:
+        max_quota = 100
+    else:
+        max_quota = 75
+
     available_students = max_quota - registered_count
 
     if available_students <= 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Quota for {major_quota['major_name']} is already full ({registered_count}/{max_quota}).",
+            detail=f"Quota for {payload.major_id} is already full ({registered_count}/{max_quota}).",
         )
 
      #==========check if quota for major is full or not END ==================
@@ -315,6 +339,15 @@ def student_register(
     db.add(new_student)
     db.commit()
     db.refresh(new_student)
+
+
+    return {
+        "message": "Student registered successfully.",
+        "nis": new_student.nis,
+        "student_name": new_student.student_name,
+        "entry_year": new_student.entry_year,
+        "major_id": new_student.major_id,
+    }
    
 
 @router.post("/me/teacher/register", status_code=status.HTTP_201_CREATED)
@@ -421,6 +454,7 @@ def get_all_rooms(
         )
         .select_from(ClassRoom)
         .join(Room_type, ClassRoom.room_type_id == Room_type.room_type_id)
+        .filter(ClassRoom.deleted_at.is_(None))
         .all()
     )
 
@@ -615,8 +649,6 @@ def get_dashbord_info(
     }
 
 
-
-
 @router.get("/me/dropdown" ,status_code=status.HTTP_200_OK)
 def get_dropdown(
     db: Session = Depends(get_db), 
@@ -691,7 +723,7 @@ def get_dropdown(
             }for r in rooms_type
         ],
         "academic_year": [{
-                "year": a.academic_year_id,
+                "year_id": a.academic_year_id,
                 "year": a.academic_year,
             }for a in academic_year
             
@@ -715,8 +747,7 @@ def get_class_info(
 ):
     return get_class_detail(db, class_id)
     
-
-    
+ 
 @router.post("/me/add/rooms", response_model=RoomResponse, status_code=status.HTTP_201_CREATED)
 def create_room(
     payload: RoomCreate,

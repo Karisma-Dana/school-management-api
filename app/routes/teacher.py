@@ -66,12 +66,12 @@ def save_student_scores(
         )
         .first()
     )
+
     if not is_assigned:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="you not belongs to this subject or class"
         )
-
 
     req_info = (
         db.query(
@@ -98,8 +98,9 @@ def save_student_scores(
             detail="subject data not found",
         )
 
+    total_updated = 0
     for item in payload:
-        (
+        rows = (
             db.query(Score)
             .filter(
                 Score.nis == item.nis,
@@ -113,10 +114,18 @@ def save_student_scores(
                     "uas": item.uas,
                     "tugas": item.tugas,
                     "teacher_note": item.teacher_note,
-                }, synchronize_session=False
+                },
+                synchronize_session=False,
             )
         )
+        print(
+            f"nis={item.nis}, req_id={req_info.subject_req_id}, "
+            f"ay_id={req_info.academic_year_id}, sem={semester} -> updated={rows}"
+        )
+        total_updated += rows
+
     db.commit()
+    return {"updated_rows": total_updated}
 
 
 

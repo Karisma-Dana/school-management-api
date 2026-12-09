@@ -11,48 +11,48 @@ from sqlalchemy.orm import Session
 
 # Sesuaikan nama import model jika di file models-mu menggunakan PascalCase/snake_case berbeda
 
-def CreateNis(entry_year: int, major_id: int, db: session = Depends(get_db)) -> str:
-    
+def CreateNis(entry_year: int, major_id: int, db: Session) -> str:
     prefix = f"{entry_year}{major_id}"
-    
     expected_length = len(prefix) + 4
-    last_nis = (
+
+    last_nis_row = (
         db.query(Student.nis)
         .filter(
             Student.nis.like(f"{prefix}%"),
             Student.major_id == major_id,
         )
         .order_by(Student.nis.desc())
-        .scalar()
+        .first()
     )
-    
+
+    last_nis = last_nis_row[0] if last_nis_row else None
+
     if last_nis and len(last_nis) == expected_length:
         last_urutan = int(last_nis[-4:])
-        next_urutan = last_urutan + 1
-    else:    
-        next_urutan = 1
-        
-    return f"{prefix}{next_urutan:04d}"
-
-
-def CreateNip(db: session = Depends(get_db)) -> str:
-    year = datetime.now().year
-    prefix = f"{year}"
-    expected_length = len(prefix) + 4
-    last_nip = (
-        db.query(Teacher.nip)
-        .filter(Teacher.nip.like(f"{prefix}%"))
-        .order_by(Teacher.nip.desc())
-        .scalar()
-    )
-    if last_nip and len(last_nip) == expected_length:
-        last_urutan = int(last_nip[-4:])
         next_urutan = last_urutan + 1
     else:
         next_urutan = 1
 
     return f"{prefix}{next_urutan:04d}"
 
+def CreateNip(db: Session = Depends(get_db)) -> str:
+    year = datetime.now().year
+    prefix = f"{year}"
+    expected_length = len(prefix) + 4
+
+    rows = (
+        db.query(Teacher.nip)
+        .filter(Teacher.nip.like(f"{prefix}%"))
+        .all()
+    )
+
+    max_urutan = 0
+    for (nip,) in rows:
+        if nip and len(nip) == expected_length and nip[-4:].isdigit():
+            max_urutan = max(max_urutan, int(nip[-4:]))
+
+    next_urutan = max_urutan + 1
+    return f"{prefix}{next_urutan:04d}"
 
 
 def _resolve_required_room_type(subject: Subject) -> int:
